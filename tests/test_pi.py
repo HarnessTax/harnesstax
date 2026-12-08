@@ -3,16 +3,19 @@ of each provider's requests, and how it runs HarnessTax."""
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 from make_logs import pi_message, pi_reply, pi_usage, pi_user, write
+from test_report import every_kind_of_row
 
-from harnesstax import logs
+from harnesstax import logs, report
 from harnesstax.adapters import pi
 from harnesstax.analysis import analyze
+from harnesstax.formatting import BOLD, END, PALETTES, foreground
 from harnesstax.split import split
 
 HEADER = {"type": "session", "version": 3, "id": "p", "timestamp": "2026-01-01T00:00:00Z", "cwd": "/w"}
@@ -181,8 +184,9 @@ def test_a_recorded_tool_is_named_in_any_provider_shape_and_an_empty_record_is_u
 def node(tmp_path_factory):
     """A command that runs the extension in Node, as Pi would, for a list of actions (see drive.mjs); skipped
     without a Node that runs TypeScript (22.6 on). The extension's one import that is not Node's own, Pi's
-    terminal kit, gets a stub, whose text is one column a character. /ht shows its panel `width` columns wide
-    (1,000 unless an action gives one)."""
+    terminal kit, gets a stub (pi-tui.mjs), whose text is one column a character, escape codes aside, as in Pi.
+    /ht shows its panel `width` columns wide (1,000 unless an action gives one), with Pi's theme named `theme`
+    (none unless an action gives one)."""
     node = shutil.which("node")
     folder = tmp_path_factory.mktemp("node")
     (folder / "probe.ts").write_text("const n: number = 1;\n")
@@ -191,12 +195,25 @@ def node(tmp_path_factory):
                   if node and subprocess.run([node, *f, *probe], capture_output=True).returncode == 0), None)
     if flags is None:
         pytest.skip("no Node that runs TypeScript")
+    (folder / "pi-tui.mjs").write_text(r"""
+export const Key = { enter: "enter", escape: "escape" };
+export const matchesKey = (data, key) => data === key;
+const COLOR = /\x1b\[[0-9;]*m/g;
+export const visibleWidth = (text) => text.replace(COLOR, "").length;
+export function truncateToWidth(text, width, ellipsis) { // its escape codes kept
+  if (visibleWidth(text) <= width) return text;
+  let out = "", n = 0;
+  for (const piece of text.split(/(\x1b\[[0-9;]*m)/)) {
+    if (piece.startsWith("\x1b[")) out += piece;
+    else for (const ch of piece) if (n < width - ellipsis.length) { out += ch; n++; }
+  }
+  return out + ellipsis;
+}
+""")
     (folder / "hooks.mjs").write_text(
         "export async function resolve(specifier, context, next) {\n"
-        "  if (specifier === '@earendil-works/pi-tui') return { shortCircuit: true, url: 'data:text/javascript,"
-        "export const Key = {enter: \"enter\", escape: \"escape\"}; export const matchesKey = (d, k) => d === k; "
-        "export const visibleWidth = (s) => s.length; "
-        "export const truncateToWidth = (s, w, e) => s.length > w ? s.slice(0, w - e.length) + e : s;' };\n"
+        "  if (specifier === '@earendil-works/pi-tui')\n"
+        "    return { shortCircuit: true, url: new URL('./pi-tui.mjs', import.meta.url).href };\n"
         "  return next(specifier, context);\n}\n")
     (folder / "register.mjs").write_text("import { register } from 'node:module';\n"
                                          "register('./hooks.mjs', import.meta.url);\n")
@@ -214,6 +231,7 @@ const ui = { notify: () => {}, setStatus: (_key, text) => print({ status: text }
   custom: async (make) => print({ shown: make(null, { fg: (_color, text) => text }, null, () => {}).render(width) }) };
 for (const a of JSON.parse(readFileSync(actions, "utf8"))) {
   width = a.width ?? 1000;
+  ui.theme = a.theme === undefined ? undefined : { name: a.theme };
   const ctx = { hasUI: true, ui, sessionManager: { getSessionId: () => a.session, getSessionFile: () => a.file } };
   if (a.payload) await handlers.before_provider_request({ type: "before_provider_request", payload: a.payload }, ctx);
   else if (a.command) await commands[a.command].handler(a.args ?? "", ctx);
@@ -372,3 +390,42 @@ def test_a_narrow_panel_wraps_the_report_again_and_keeps_the_dashboards_lines_wh
     assert len(end) == len(DASHBOARD) - 1 and end[1] == DASHBOARD[2]  # one row each; the file's fits
     assert end[0].endswith("…") and end[2].endswith("…") and DASHBOARD[1].startswith(end[0][:-1])
     assert wide == REPORT + DASHBOARD + ["", "Enter or Esc to close"]
+
+
+def test_the_panel_asks_for_colors_in_pis_theme_and_keeps_them_on_a_narrow_panel(tmp_path, node):
+    """The extension reads the report through a pipe, where it has no colors unless asked (HARNESSTAX_COLOR): in the
+    palette of Pi's own dark or light theme, else in the one for a background nobody knows. As wide as the report,
+    the panel shows its colored lines as they are. Narrower, it measures and wraps the text without its escape codes,
+    row for row as it wraps the plain report, and puts the colors back: each bar keeps its group's color, a title
+    stays bold. The bar of the whole cost, as wide as the report, is left out there."""
+    colored, plain = report.render(every_kind_of_row(), "light"), report.render(every_kind_of_row())
+    extension = tmp_path / "integrations" / "pi" / "harnesstax.ts"
+    extension.parent.mkdir(parents=True)
+    shutil.copy(EXTENSION, extension)
+    asked = tmp_path / "asked.txt"
+
+    def shown(text, actions):
+        """What the panel shows of `text`, printed by a stand-in for harnesstax, for each action."""
+        (tmp_path / "integrations" / "run_harnesstax.py").write_text(
+            f"import os\nopen({str(asked)!r}, 'a').write(os.environ.get('HARNESSTAX_COLOR', '?') + ' ')\n"
+            f"print({text!r})\n")
+        code, out = node(actions, {"PATH": os.environ["PATH"]}, extension=extension)
+        assert code == 0
+        return [o["shown"] for o in out if "shown" in o]  # (the driver's last line says it is still alive)
+
+    themes = [{"command": "ht", "file": "s.jsonl", "theme": "light", "width": 90},
+              {"command": "ht", "args": "all", "theme": "dark"}, {"command": "ht", "file": "s.jsonl", "theme": "nord"},
+              {"command": "ht", "file": "s.jsonl"}]
+    wide = shown(colored, themes)[0]
+    assert asked.read_text().split() == ["light", "dark", "unknown", "unknown"]
+    assert wide == colored.splitlines() + ["", "Enter or Esc to close"]
+    narrow = shown(colored, [{"command": "ht", "file": "s.jsonl", "width": 56}])[0]
+    assert [re.sub(r"\x1b\[[0-9;]*m", "", row) for row in narrow] == shown(plain, [{"command": "ht", "width": 56,
+                                                                                     "file": "s.jsonl"}])[0]
+    assert max(len(re.sub(r"\x1b\[[0-9;]*m", "", row)) for row in narrow) == 56
+    prefix = foreground(PALETTES["light"]["prefix"])
+    head = next(i for i, row in enumerate(narrow) if row.startswith(f"{BOLD}Where the cost goes"))
+    # (8 columns of spaces fewer between the bars and the amounts, as the report leaves them: plain)
+    assert narrow[head + 1] == f"  {BOLD}Prefix{END}{' ' * 17}{prefix}████▋{END}{' ' * 13}$4.29     23%"
+    assert narrow[head - 1] == ""  # no bar of the whole cost
+    assert all(re.findall(r"\x1b\[[0-9;]*m", row)[-1:] in ([], [END]) for row in narrow)  # no color left open

@@ -164,7 +164,7 @@ def _report_command(argv: list[str]) -> int:
     if args.json:
         text = json.dumps({**result, "summary": summary(result)}, indent=1, default=str)
     else:
-        text = render(result, theme=_theme(result["harness"] == "Claude Code") if sys.stdout.isatty() else None)
+        text = render(result, theme=_printed_theme(result["harness"] == "Claude Code"))
     if args.tty:
         _to_terminal(text, args.after)
     else:
@@ -278,7 +278,7 @@ def _all(argv: list[str]) -> int:
     lines = serve.describe(path, url, link and link.was, again, remote)
     if url and sys.stdout.isatty() and _hyperlinks():
         lines = [line.replace(url, _hyperlink(url)) if line.startswith("Link: ") else line for line in lines]
-    print(overview.render(sums, notes, lines, theme=theme if sys.stdout.isatty() else None))
+    print(overview.render(sums, notes, lines, theme=_printed_theme()))
     if args.open and not _open(url or path.resolve().as_uri()):
         where = "the link above in your own browser" if url else "the file above in a browser"
         print(f"No browser could start on this host. Open {where}.")
@@ -651,6 +651,17 @@ def _theme(claude_code_report: bool = True) -> str | None:
     if background.isdigit() and int(background) <= 15:  # one of the 16 ANSI colors: 0 to 6 and 8 are the dark ones
         return "dark" if int(background) <= 6 or int(background) == 8 else "light"
     return "unknown"
+
+
+def _printed_theme(claude_code_report: bool = True) -> str | None:
+    """The colors of what `harnesstax` and `harnesstax all` print: on a terminal, those of the theme found (_theme);
+    through a pipe or into a file, none. HARNESSTAX_COLOR names a palette (dark, light or unknown) to print in even
+    there: Pi's extension reads the output through a pipe and shows it in a panel. NO_COLOR turns colors off
+    either way."""
+    asked = os.environ.get("HARNESSTAX_COLOR")
+    if asked in PALETTES:
+        return None if os.environ.get("NO_COLOR") else asked
+    return _theme(claude_code_report) if sys.stdout.isatty() else None
 
 
 def _to_terminal(text: str, after: int | None = None) -> None:

@@ -178,6 +178,22 @@ def test_codex_dollar_ht_is_left_to_the_skill(monkeypatch, capsys, tmp_path, pro
     assert capsys.readouterr().out == ""
 
 
+def test_harnesstax_color_asks_for_colors_through_a_pipe(monkeypatch, capsys, tmp_path):
+    """Pi's extension reads the report and the overview through a pipe, where they have no colors, unless
+    HARNESSTAX_COLOR names a palette; NO_COLOR still turns them off, and a name that is no palette asks for nothing."""
+    log = _cc_log(tmp_path / "logs" / "projects" / "-w" / "s.jsonl")
+    monkeypatch.setenv("HARNESSTAX_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("COLORTERM", raising=False)
+    light = foreground(PALETTES["light"]["muted"])
+    for color, no_color, colored in [("", "", False), ("light", "", True), ("light", "1", False), ("blue", "", False)]:
+        monkeypatch.setenv("HARNESSTAX_COLOR", color)
+        monkeypatch.setenv("NO_COLOR", no_color)
+        for args in ([str(log)], ["all", str(tmp_path / "logs"), "--no-link"]):
+            assert cli.main(args) == 0
+            out = capsys.readouterr().out
+            assert (light in out) == colored and ("\x1b" in out) == colored, (color, no_color, args)
+
+
 # What the command line says when it cannot do what was asked, and the dashboard's link.
 
 class _Terminal(io.StringIO):

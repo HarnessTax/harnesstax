@@ -56,17 +56,65 @@ function background(args: string[], stdout: "ignore" | "inherit"): void {
 // and the word after it, as in the report's own lines (formatting.NUMBER).
 const NUMBER = /^[(<~]*\$?\d[\d,.]*[%KMBx]?\)?$/;
 const REPORT_WIDTH = 64; // the report's rows are at most this wide (formatting.WIDTH)
+const COLOR = /\x1b\[[0-9;]*m/g; // the escape codes of the report's colors, the only ones it prints through a pipe
+
+/** The palette HarnessTax colors the panel in (HARNESSTAX_COLOR): Pi's own dark or light theme's; for another theme,
+ * "unknown", whose colors read on a dark background and a light one alike. */
+function palette(ui: { theme?: { name?: string } }): string {
+  try {
+    const name = ui.theme?.name;
+    return name === "dark" || name === "light" ? name : "unknown";
+  } catch {
+    return "unknown"; // no theme loaded
+  }
+}
+
+/** A row without its colors: what the panel measures and wraps. */
+function plain(row: string): string {
+  return row.replace(COLOR, "");
+}
 
 /** The report's text fitted to a panel `width` columns wide. On a panel narrower than the report, its lines are
  * wrapped again, as the report wraps them, from the lines it wrapped (`unwrap`): wrapping its rows again left
  * fragments of a word or two. A table first gives up the spaces between its columns that it can spare (`squeeze`).
- * The overview ends with where its dashboard is (a link, a file, an ssh command), lines it never wraps so that they
- * can be clicked and copied: they stay whole here too. */
+ * All of this works on the text without its colors, which `recolor` then puts back; the bar of the whole cost, as wide
+ * as the report, is left out, and the bar on each row of its table still shows each share. The overview ends with
+ * where its dashboard is (a link, a file, an ssh command), lines it never wraps so that they can be clicked and
+ * copied: they stay whole here too. */
 function panel(text: string, width: number): string[] {
   const rows = text.trimEnd().split("\n");
-  const end = rows.indexOf("Dashboard") + 1 || rows.length;
   if (width >= REPORT_WIDTH) return rows;
-  return [...squeeze(unwrap(rows.slice(0, end)), width).flatMap((line) => fit(line, width)), ...rows.slice(end)];
+  const end = rows.findIndex((row) => plain(row) === "Dashboard") + 1 || rows.length;
+  const lines = rows.slice(0, end).filter((row) => !/^[█▒]+$/.test(plain(row)));
+  const fitted = squeeze(unwrap(lines.map(plain)), width).flatMap((line) => fit(line, width));
+  return [...recolor(fitted, lines), ...rows.slice(end)];
+}
+
+/** `rows` in the colors of `colored`: the same text, with only spaces added or taken away (`unwrap`, `squeeze` and
+ * `fit` add or take away nothing else). Each other character takes the colors of the same character in `colored`, in
+ * order. A space between two characters of the same colors keeps them; another is plain, as the report leaves the
+ * spaces between its pieces and before a row. */
+function recolor(rows: string[], colored: string[]): string[] {
+  const codes: string[] = []; // the escape codes in force at each character of `colored` that is not a space
+  for (const row of colored) {
+    let now = "";
+    for (const piece of row.split(/(\x1b\[[0-9;]*m)/)) {
+      if (piece.startsWith("\x1b[")) now = piece === "\x1b[0m" ? "" : now + piece;
+      else for (const ch of piece) if (ch !== " ") codes.push(now);
+    }
+  }
+  let k = 0; // the next character of `colored` that is not a space
+  return rows.map((row) => {
+    let out = "";
+    let now = "";
+    for (const ch of row) {
+      const want = ch !== " " ? (codes[k++] ?? "") : codes[k] === now ? now : "";
+      if (want !== now) out += (now ? "\x1b[0m" : "") + want;
+      now = want;
+      out += ch;
+    }
+    return out + (now ? "\x1b[0m" : "");
+  });
 }
 
 /** A row of a table: its columns leave two spaces or more between words. */
@@ -234,12 +282,13 @@ export default function (pi: ExtensionAPI) {
     description: "HarnessTax report of the session you are in (/ht all for every session)",
     handler: async (args, ctx) => {
       const file = ctx.sessionManager.getSessionFile();
+      const env = { ...process.env, HARNESSTAX_COLOR: palette(ctx.ui) }; // colors, though the output comes by a pipe
       let text: string;
       if (args.trim() === "all") {
         ctx.ui.notify("HarnessTax: reading every session…", "info");
-        text = await run(["all"], { ...process.env, HARNESSTAX_AGAIN: "/ht all" });  // what brings the link back here
+        text = await run(["all"], { ...env, HARNESSTAX_AGAIN: "/ht all" });  // what brings the link back here
       } else if (file) {
-        text = await run(["report", file, "--harness", "pi", "--save"]);
+        text = await run(["report", file, "--harness", "pi", "--save"], env);
       } else {
         return ctx.ui.notify("HarnessTax: this session is not saved to a file.", "warning");
       }
@@ -247,7 +296,7 @@ export default function (pi: ExtensionAPI) {
         const close = theme.fg("dim", "Enter or Esc to close");
         return {
           // A row wider than the panel stops Pi with an error: what still does not fit (a line of the dashboard's on
-          // a narrow panel, wide characters) is cut.
+          // a narrow panel, wide characters) is cut, its colors kept. Pi measures a row without its escape codes.
           render: (width: number) =>
             [...panel(text, width), "", close].map((row) =>
               visibleWidth(row) > width ? truncateToWidth(row, width, "…") : row),

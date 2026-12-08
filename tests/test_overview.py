@@ -430,6 +430,25 @@ def test_pis_panel_keeps_the_table_in_line_and_the_subagents_whole(tmp_path, nod
                                                         "  2 more (my-model): no price"]
 
 
+def test_in_color_pis_panel_wraps_the_overview_as_without_and_keeps_the_dashboards_lines_whole(tmp_path, node):
+    """In color, as Pi's extension asks for it, a narrow panel shows the same rows as without colors: the bar of the
+    whole cost left out, the dashboard's lines found under their bold title and kept whole, cut only at the edge."""
+    extension = tmp_path / "integrations" / "pi" / "harnesstax.ts"
+    extension.parent.mkdir(parents=True)
+    shutil.copy(EXTENSION, extension)
+    shown = []
+    for theme in ("dark", None):
+        text = overview.render(SUMMARY, ["A note."], LINK, theme)
+        (tmp_path / "integrations" / "run_harnesstax.py").write_text(f"print({text!r})\n")
+        code, out = node([{"command": "ht", "args": "all", "width": 56}], {"PATH": os.environ["PATH"]},
+                         extension=extension)
+        assert code == 0
+        shown.append(out[0]["shown"])
+    colored, plain = shown
+    assert [re.sub(r"\x1b\[[0-9;]*m", "", row) for row in colored] == plain
+    assert f"{BOLD}Dashboard{END}" in colored and any(row.endswith("…") for row in plain)
+
+
 def test_the_bar_of_the_whole_cost_splits_it_in_whole_cells_that_add_up():
     """As wide as the table, in the table's order: the cells rounding leaves go to the largest remainders, and a
     group whose share reads 1% or more gets a cell, from the group with the most; one under 1% may get none."""
