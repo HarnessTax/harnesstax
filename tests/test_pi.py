@@ -336,10 +336,10 @@ DASHBOARD = ["Dashboard", "  Link: http://127.0.0.1:4829/aVeryLongSecretTokenToO
              "    ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:4829:127.0.0.1:4829 me@10.0.0.1"]
 # Rows of a report, as it wraps them at 64 columns.
 REPORT = ["$161.83 at API prices · 1,071 model calls · 11 subagents ·", "  2 compactions", "",
-          "Where the cost goes                                cost  % cost",
-          "  Prefix                                         $12.41      8%",
-          "    System prompt                                 $0.62     <1%",
-          "  Output (48% of it reasoning)                   $58.74     36%", "",
+          "Where the cost goes                                 cost  % cost",
+          "  Prefix                 █▌                       $12.41      8%",
+          "    System prompt                                  $0.62     <1%",
+          "  Output (48% reasoning) ███████▎                 $58.74     36%", "",
           "Notes",
           "  - Part of the input is not in the log: the harness sent text",
           "    that its log does not keep.", ""]
@@ -361,9 +361,9 @@ def test_a_narrow_panel_wraps_the_report_again_and_keeps_the_dashboards_lines_wh
     assert code == 0 and all(len(row) <= 56 for row in narrow)
     assert narrow[:11] == ["$161.83 at API prices · 1,071 model calls ·", "  11 subagents · 2 compactions", "",
                            "Where the cost goes                         cost  % cost",
-                           "  Prefix                                  $12.41      8%",
+                           "  Prefix                 █▌               $12.41      8%",
                            "    System prompt                          $0.62     <1%",
-                           "  Output (48% of it reasoning)            $58.74     36%", "",
+                           "  Output (48% reasoning) ███████▎         $58.74     36%", "",
                            "Notes",
                            "  - Part of the input is not in the log: the harness",
                            "    sent text that its log does not keep."]

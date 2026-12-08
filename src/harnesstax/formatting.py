@@ -30,6 +30,13 @@ BOLD, END = "\x1b[1m", "\x1b[0m"
 EIGHTHS = " ▏▎▍▌▋▊▉"  # a cell filled from the left by 0 to 7 eighths
 FULL, HATCH = "█", "▒"
 
+# The table of parts, "Where the cost goes", in the session report and the overview: each group of parts, then the
+# parts under it, each with its cost and its percentage of the total cost. A row that stands for a group also draws
+# it as a bar, BAR columns for the whole cost (a column is 5% of it), from BAR_START columns in, or further when a
+# name is longer; the bar gives up a column when the table would otherwise be wider than WIDTH.
+BAR, BAR_START = 20, 24
+COST, SHARE = 11, 8
+
 # A number as the text writes it ("1,071", "$4.54", "<$0.01", "(43%)", "16.3K", "11.4x"): a line never breaks between
 # it and the word after it.
 NUMBER = r"[(<~]*\$?\d[\d,.]*[%KMBx]?\)?"
@@ -152,6 +159,70 @@ def bar(share: float, width: int, hatch: bool = False) -> str:
         return HATCH * round(share * width)
     full, rest = divmod(round(share * width * 8), 8)
     return FULL * full + EIGHTHS[rest].strip()
+
+
+def parts_table(rows: list[dict], total: float, money=dollars, bars: bool = True,
+                split: bool = False) -> list[list[tuple[str, str]]]:
+    """The table of parts, a row of pieces (text, role) per line. Each of `rows` has a group, a label, a cost and a
+    depth: 0 for a row that stands for its group (the group, or a part shown alone), 1 for a part under its group, 2
+    for the tools never called under the tool definitions. A row of depth 0 is bold, with a bar of its share in its
+    group's color (a hatch for "other"), unless not `bars`; a part under 1% of the cost is gray, the tools never
+    called red. With `split`, a bar of the whole cost, split into the groups, stands above the table, as wide as it
+    is. `money` writes an amount: dollars, or tokens."""
+    # The bars start at BAR_START, or a space after the longest name of depth 0 (indented by 2) if that is further in.
+    start = max([BAR_START] + [2 + len(r["label"]) + 1 for r in rows if not r["depth"]])
+    width = min(BAR, WIDTH - start - COST - SHARE)  # (an "Output (100% reasoning)" leaves the bar a column less)
+    title = "Where the cost goes"
+    head = f"{title:<{start + width}}{'cost':>{COST}}{'% cost':>{SHARE}}"
+    groups: dict[str, float] = {}  # the cost of each group, in the table's order
+    for r in rows:
+        if not r["depth"]:
+            groups[r["group"]] = groups.get(r["group"], 0.0) + r["cost"]
+    out = [split_bar(groups, total, len(head))] if split and total else []
+    out.append([(title, "title"), (head[len(title):], "muted")])
+    for r in rows:
+        share = percent(r["cost"] / total if total else 0.0)
+        numbers = f"{money(r['cost']):>{COST}}{share:>{SHARE}}"
+        if not r["depth"]:  # a group: its name, its bar, its numbers
+            drawn = bar(r["cost"] / total, width, hatch=r["group"] == "other") if bars and total else ""
+            out.append([("  ", ""), (r["label"], "headline"), (" " * (start - 2 - len(r["label"])), ""),
+                        (drawn, r["group"]), (" " * (width - len(drawn)), ""), (numbers, "text")])
+        else:  # a part, or under the tool definitions, those of the tools never called
+            indent = 2 + 2 * r["depth"]
+            if r["depth"] == 2:
+                role = "waste"
+            elif share == "<1%":
+                role = "muted"
+            else:
+                role = "text"
+            out.append([(" " * indent, ""), (f"{r['label']:<{start + width - indent}}{numbers}", role)])
+    return out
+
+
+def split_bar(groups: dict[str, float], total: float, width: int) -> list[tuple[str, str]]:
+    """The whole cost as one bar `width` cells wide, split into the groups of parts (each group's cost, in the
+    table's order) in their colors, as the dashboard's bar of all sessions. Each group gets its share of the cells,
+    the cells rounding leaves going to the largest remainders; a group whose share reads 1% or more gets one cell at
+    least, taken from the group with the most. Only in color: a bar of one character could not show where a group
+    ends."""
+    cells = share_out(list(groups.values()), width, total)
+    for i, cost in enumerate(groups.values()):
+        if not cells[i] and cost and percent(cost / total) != "<1%":
+            cells[cells.index(max(cells))] -= 1
+            cells[i] += 1
+    return [((HATCH if g == "other" else FULL) * n, g) for g, n in zip(groups, cells) if n]
+
+
+def share_out(values: list[float], width: int, total: float) -> list[int]:
+    """`width` units shared out among `values` in proportion to their share of `total`, in whole units that add up
+    to `width`: each its whole part, then the units rounding leaves to the largest remainders."""
+    exact = [width * v / total for v in values]
+    whole = [int(x) for x in exact]
+    left_over = width - sum(whole)
+    largest_remainder_first = sorted(range(len(exact)), key=lambda i: whole[i] - exact[i])
+    for i in largest_remainder_first[:left_over]:
+        whole[i] += 1
+    return whole
 
 
 def terminal_styles(palette: dict[str, str | None], body: bool) -> dict[str, tuple[str, str]]:

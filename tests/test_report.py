@@ -9,7 +9,8 @@ import pytest
 
 from harnesstax import report
 from harnesstax.analysis import analyze
-from harnesstax.formatting import BOLD, END, PALETTES, WIDTH, dollars, foreground, listing, shorten, wrap
+from harnesstax.formatting import (BOLD, EIGHTHS, END, FULL, HATCH, PALETTES, WIDTH, dollars, foreground, listing,
+                                   shorten, wrap)
 from harnesstax.session import GROUP_LABELS, Agent, Call, Item, Price, Session, ToolCall, Usage
 from harnesstax.split import split
 
@@ -24,6 +25,15 @@ def analyzed(calls, tool_calls=(), agents=(), harness="Claude Code", session=CLA
     s = Session(harness, "x", session, list(calls), {"main": Agent("main", "main"), **{a.id: a for a in agents}},
                 list(tool_calls), tool_defs_logged=True)
     return analyze(s, split(s))
+
+
+def uncolored(text: str) -> str:
+    """Colored text as it reads without its colors, less the bar of the whole cost above "Where the cost goes",
+    which only colors draw."""
+    lines = re.sub(r"\x1b\[[0-9;]*m", "", text).split("\n")
+    head = next(i for i, line in enumerate(lines) if line.startswith("Where the cost goes"))
+    assert set(lines[head - 1]) <= {FULL, HATCH}, lines[head - 1]
+    return "\n".join(lines[:head - 1] + lines[head:])
 
 
 def flat(r: dict) -> str:
@@ -204,7 +214,8 @@ def test_compaction_requests_and_input_not_in_the_log_are_named_as_such():
     calls = [Call("main", "m", Usage(fresh=10_000, output=100), [], 0, [Item("user", 100)]),  # far more than its text
              Call("main", "m", Usage(fresh=5000, output=100), [], 0, [], role="auxiliary")]
     r = analyzed(calls)
-    assert re.search(r"\n  Compaction requests +<\$0\.01 +29%\n  Input not in the log +<\$0\.01 +59%\n", report.render(r))
+    assert re.search(r"\n  Compaction requests +▒+ +<\$0\.01 +29%\n  Input not in the log +▒+ +<\$0\.01 +59%\n",
+                     report.render(r))
     text = flat(r)
     assert "Calls by role: 1 main · 1 compaction" in text
     assert "Part of the input is not in the log: the harness sent text that its log does not keep." in text
@@ -216,7 +227,7 @@ def test_on_a_background_nobody_knows_the_text_keeps_the_terminals_color():
     calls, agents = main_and_subagent()
     r = analyzed(calls, agents=agents)
     colored = report.render(r, "unknown", body=True)
-    assert re.sub(r"\x1b\[[0-9;]*m", "", colored) == report.render(r)
+    assert uncolored(colored) == report.render(r)
     assert f"{BOLD}Where the cost goes{END}" in colored and foreground(PALETTES["unknown"]["muted"]) in colored
     assert not any(foreground(PALETTES[theme]["text"]) in colored for theme in ("dark", "light"))
 
@@ -236,7 +247,6 @@ def test_titles_and_what_is_hot_are_bold_in_the_texts_color(monkeypatch, theme):
         assert f"{BOLD}{title}{END}" in colored, title
     assert f"{BOLD}Context growth:{END} {BOLD}after 2 of 3 calls" in colored
     assert f"  {BOLD}Most expensive output: Bash 'ls'" in colored
-    assert not any(foreground(PALETTES[theme][g]) in colored for g in GROUP_LABELS)  # the report draws no bar
 
 
 def test_the_header_names_a_session_by_enough_of_its_id():
@@ -254,6 +264,108 @@ def test_the_prefix_a_log_does_not_split_is_named_apart_from_the_parts_it_holds(
     calls = [Call("main", "m", Usage(fresh=13_000, output=100), known, 0, [Item("user", 300)]),
              Call("main", "m", Usage(cache_read=13_000, fresh=200, output=100), known, 1, [Item("user", 300)]),
              Call("main", "m", Usage(fresh=12_000, output=100), [Item("harness_prompt", None)], 0, [Item("user", 30)])]
-    rows = report._parts(analyzed(calls), dollars)
-    assert [row[:report.LABEL].strip() for row in rows if row.startswith("    ")][:3] == [
+    rows = report._parts(analyzed(calls))
+    assert [row["label"] for row in rows if row["depth"]][:3] == [
         "Tool definitions", "System prompt", "System prompt and tools, not split"]
+
+
+# Where the cost goes: the overview's table, with a bar on each row that stands for a group of parts.
+
+def every_kind_of_row():
+    """A session whose table has every kind of row: groups with parts under them (one of them under 1%), the user
+    prompts on their own, the two other parts at the top, each on its own, and an output partly reasoning."""
+    k = 1000
+    prefix = [Item("tool_defs", 9000 * k, "Bash"), Item("system", 3000 * k)]
+    answer, output = Item("response", 600 * k, "text"), Item("tool_output", 9000 * k, "Bash", "ls")
+    calls = [Call("main", "m", Usage(fresh=4000 * k, output=200 * k, reasoning=50 * k), prefix, 0,
+                  [Item("user", 300 * k)], [answer]),
+             Call("main", "m", Usage(cache_read=4100 * k, fresh=3500 * k, output=300 * k, reasoning=150 * k), prefix,
+                  1, [answer, output]),
+             Call("main", "m", Usage(fresh=1500 * k, output=100 * k), [], 0, [Item("user", 30 * k)]),  # input unlogged
+             Call("main", "m", Usage(fresh=2000 * k, output=100 * k), [], 0, [], role="auxiliary")]  # a compaction
+    return analyzed(calls)
+
+
+def test_where_the_cost_goes_draws_a_bar_on_each_row_that_stands_for_a_group():
+    """As the overview draws it: a bar of the row's share (20 columns for the whole cost, in eighths of a column;
+    whole columns of hatch for "other"), all from one column, on a group's row or on a part's that stands alone for
+    its group; none on the parts under a group. Without colors, the bars are plain blocks, and there is no bar of the
+    whole cost. The output's reasoning is said in the overview's words."""
+    text = report.render(every_kind_of_row())
+    assert text.split("\n\n")[1].splitlines() == [
+        "Where the cost goes                                 cost  % cost",
+        "  Prefix                 ████▋                     $4.29     23%",
+        "    Tool definitions                               $3.22     17%",
+        "    System prompt                                  $1.07      6%",
+        "  User prompts           ▏                         $0.12      1%",
+        "  Accumulated context    ███▉                      $3.51     19%",
+        "    Tool outputs                                   $3.45     19%",
+        "    Earlier responses                              $0.06     <1%",
+        "  Compaction requests    ▒▒                        $2.00     11%",
+        "  Input not in the log   ▒▒                        $1.49      8%",
+        "  Output (29% reasoning) ███████▋                  $7.00     38%"]
+    assert all(len(line) <= WIDTH for line in text.splitlines())
+
+
+@pytest.mark.parametrize("theme", ["dark", "light", "unknown"])
+def test_in_color_each_bar_wears_its_groups_color_under_a_bar_of_the_whole_cost(monkeypatch, theme):
+    """One meaning per color: a group's bars in its color (the dashboard's), and that color nowhere else. Above the
+    table, a bar of the whole cost, as wide as the table, split into the groups in its order: the two other parts
+    make one hatch. A group's name is bold, a part under 1% gray. Colors add no other text."""
+    monkeypatch.delenv("COLORTERM", raising=False)
+    r = every_kind_of_row()
+    for body in (False, True):
+        colored = report.render(r, theme, body)
+        assert uncolored(colored) == report.render(r)
+    palette, colored = PALETTES[theme], report.render(r, theme)
+    lines = colored.splitlines()
+    head = next(i for i, line in enumerate(lines) if line.startswith(f"{BOLD}Where the cost goes"))
+    assert lines[head - 2] == "" and lines[head - 1] == "".join(f"{foreground(palette[g])}{text}{END}" for g, text in [
+        ("prefix", FULL * 15), ("user", FULL), ("context", FULL * 12), ("other", HATCH * 12), ("output", FULL * 24)])
+    bars = set(FULL + HATCH + EIGHTHS.strip())
+    for g in GROUP_LABELS:
+        painted = re.findall(re.escape(foreground(palette[g])) + "(.*?)" + re.escape(END), colored)
+        assert len(painted) == (3 if g == "other" else 2) and all(set(text) <= bars for text in painted), g
+    assert f"  {BOLD}Accumulated context{END}    {foreground(palette['context'])}███▉{END}" in colored
+    assert f"    {foreground(palette['muted'])}Earlier responses" in colored
+
+
+def test_a_long_name_moves_the_bars_and_the_table_keeps_to_64_columns():
+    """The bars start a space after the longest name of a row that stands for its group, and give up columns rather
+    than make the table wider than the report's 64 columns: "Output (100% reasoning)" leaves them 19, a prefix the
+    log does not split, standing alone, 8."""
+    calls = [Call("main", "m", Usage(fresh=4000, output=1000, reasoning=1000), [Item("system", 3000)], 0,
+                  [Item("user", 30)])]
+    assert report.render(analyzed(calls)).split("\n\n")[1].splitlines() == [
+        "Where the cost goes                                 cost  % cost",
+        "  System prompt           █▍                      <$0.01      7%",
+        "  User prompts                                    <$0.01     <1%",
+        "  Input not in the log    ▒▒▒▒                    <$0.01     21%",
+        "  Output (100% reasoning) █████████████▋           $0.01     71%"]
+    unsplit = [Item("harness_prompt", None)]
+    calls = [Call("main", "m", Usage(fresh=12_000, output=1000), unsplit, 0, [Item("user", 30)]),
+             Call("main", "m", Usage(cache_read=12_000, fresh=3000, output=100), unsplit, 1,
+                  [Item("agent_message", 9000)])]
+    r = analyzed(calls)
+    assert report.render(r).split("\n\n")[1].splitlines() == [
+        "Where the cost goes                                 cost  % cost",
+        "  System prompt and tools, not split ███▉          $0.01     48%",
+        "  User prompts                                    <$0.01     <1%",
+        "  Messages between agents            ▉            <$0.01     11%",
+        "  Output                             ███▎          $0.01     40%"]
+    for theme in (None, "dark", "html"):
+        text = re.sub(r"<[^>]+>|\x1b\[[0-9;]*m", "", report.render(r, theme)).replace("&lt;", "<")
+        assert max(len(line) for line in text.splitlines()) == WIDTH, theme
+
+
+def test_the_html_theme_keeps_its_table_without_bars():
+    """The report as HTML draws no bar, in its table or above it: only the title and the column names are spans."""
+    text = report.render(every_kind_of_row(), "html")
+    assert not set(text) & set(FULL + HATCH + EIGHTHS.strip()) and "\x1b" not in text
+    assert text.split("\n\n")[1].splitlines()[:5] == [
+        '<span class="title">Where the cost goes</span>                                 <span class="muted">cost  '
+        '% cost</span>',
+        "  Prefix                                           $4.29     23%",
+        "    Tool definitions                               $3.22     17%",
+        "    System prompt                                  $1.07      6%",
+        "  User prompts                                     $0.12      1%"]

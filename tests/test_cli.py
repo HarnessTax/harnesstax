@@ -7,10 +7,11 @@ import re
 import sys
 
 import pytest
+from test_report import uncolored
 
 from harnesstax import cli, dashboard, logs, overview, prices, serve
 from harnesstax.analysis import analyze
-from harnesstax.formatting import BOLD, END, PALETTES, foreground
+from harnesstax.formatting import BOLD, END, FULL, PALETTES, foreground
 from harnesstax.report import render
 from harnesstax.session import Agent, Call, Item, Price, Session, Usage
 from harnesstax.split import split
@@ -55,7 +56,7 @@ def test_colors_change_no_text_and_mark_money_spent_for_nothing(monkeypatch, the
     s.notes.append("a note")
     r = analyze(s, split(s))
     plain, colored = render(r), render(r, theme, body)
-    assert re.sub(r"\x1b\[[0-9;]*m", "", colored) == plain
+    assert uncolored(colored) == plain  # and the bar of the whole cost, which only colors draw
     never = next(line for line in colored.splitlines() if "never called" in line)
     assert foreground(PALETTES[theme]["waste"]) in never
     assert (foreground(PALETTES[theme]["text"]) in colored) == body  # inside Claude Code, plain text is colored too
@@ -151,6 +152,23 @@ def test_ht_in_the_terminal_answers_at_once(monkeypatch, capsys, tmp_path):
     out = json.loads(capsys.readouterr().out)
     assert out["decision"] == "block"
     assert re.sub(r"\x1b\[[0-9;]*m", "", out["reason"]).startswith("HarnessTax · Claude Code session")
+
+
+@pytest.mark.parametrize("event", ["UserPromptExpansion", "UserPromptSubmit"])
+def test_claude_code_gets_the_bars_in_color_and_codex_in_plain_blocks(monkeypatch, capsys, tmp_path, event):
+    """Claude Code shows a hook's colors: /ht draws each bar in its group's color, under the bar of the whole cost.
+    Codex shows a hook's text as it is, where escape codes would print as they are: its bars are plain blocks."""
+    for key in ("CLAUDE_CODE_BRIDGE_SESSION_ID", "CLAUDE_CODE_REMOTE", "NO_COLOR", "COLORFGBG", "COLORTERM"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "no-settings"))  # no theme set: "unknown"
+    _ht_hook(monkeypatch, tmp_path, event, "/ht" if event == "UserPromptExpansion" else "ht")
+    text = json.loads(capsys.readouterr().out)["reason"]
+    table = text.split("\n\n")[1].splitlines()
+    if event == "UserPromptSubmit":  # Codex
+        assert "\x1b" not in text and table[0].startswith("Where the cost goes") and FULL in table[1]
+    else:
+        prefix = foreground(PALETTES["unknown"]["prefix"])
+        assert set(re.sub(r"\x1b\[[0-9;]*m", "", table[0])) == {FULL} and f"{prefix}{FULL}" in table[2]
 
 
 @pytest.mark.parametrize("prompt", ["$ht", "$harnesstax:ht", "$ht all"])

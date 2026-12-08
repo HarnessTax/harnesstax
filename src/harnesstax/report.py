@@ -6,18 +6,18 @@ from __future__ import annotations
 import html
 import re
 
-from .formatting import (PALETTES, dollars, html_styles, listing, paint, percent, plural, printable, short_number,
-                         shorten, terminal_styles, wrap)
+from .formatting import (PALETTES, dollars, html_styles, listing, paint, paint_spans, parts_table, percent, plural,
+                         printable, short_number, shorten, terminal_styles, wrap)
 from .session import LABELS
 
 TITLES = ("Where the cost goes", "First request", "Tools", "Context growth", "Subagents", "Calls by role", "Notes")
 NO_CALLS = "HarnessTax: this session has no model calls yet."
 
 # The groups in the order "Where the cost goes" lists them, and the title of a group whose parts are listed under
-# it (None: each part on its own).
+# it (None: each part on its own). The table is the overview's (formatting.parts_table), with its bars.
 TABLE_GROUPS = (("prefix", "Prefix"), ("user", None), ("context", "Accumulated context"), ("other", None),
                 ("output", None))
-LABEL, COST, SHARE = 42, 13, 8  # the columns of a table: a label, an amount, its percentage of the whole
+LABEL, COST, SHARE = 42, 13, 8  # the columns of "First request": a label, an amount, its percentage of the whole
 # The tools table: the tool and its calls, then the cost of its definition, of its calls, of its outputs, and the
 # total. A tool whose name does not fit beside its calls has the name on a line of its own, above its numbers: a
 # name cut short could read as another tool's. At most TOOL_ROWS + 1 tools get a row; with more, TOOL_ROWS do, and
@@ -39,27 +39,38 @@ def render(r: dict, theme: str | None = None, body: bool = False) -> str:
     """The report as text; with a `theme` ("dark", "light", or "unknown" for a background nobody knows), in that
     palette's colors. The rest of the text keeps the terminal's own color, unless `body`: Claude Code shows a hook's
     message in its warning color, which only an explicit color replaces. With the theme "html", as HTML: each
-    colored piece is a span whose class names its role (title, waste, hot, muted), for a page to color."""
+    colored piece is a span whose class names its role (title, waste, hot, muted), for a page to color.
+    "Where the cost goes" draws a bar on each row that stands for a group of parts, as the overview does: in the
+    group's color with a theme, in plain blocks without one, and none in HTML. In color, a bar of the whole cost,
+    split into the groups, stands above it."""
     if not calls(r):
         return NO_CALLS  # a harness writes its log before the first call
     money = dollars if r["unit"] == "$" else _tokens
+    colored = theme not in (None, "html")  # in a terminal's colors
+    table = parts_table(_parts(r), r["total"], money, bars=theme != "html", split=colored)
+    if not colored:  # its rows as text, as the report's other lines
+        table = ["".join(text for text, _ in row) for row in table]
     lines = [f"HarnessTax · {r['harness']} session {short_id(r['session'])} · "
              f"{', '.join(r['models']) or 'unknown model'}"]
     lines.append(_headline(r, money))
-    lines += ["", *_parts(r, money)]
+    lines += ["", *table]
     lines += _first_request(r)
     lines += _tools(r, money)
     lines += _growth(r)
     lines += _subagents(r, money)
     if r["notes"]:
         lines += ["", "Notes"] + [f"  - {n}" for n in r["notes"]]
-    lines = [printable(line) for line in lines]  # what comes from the log, before any color of the report's own
+    # What comes from the log, before any color of the report's own. (The table's rows hold only the report's words.)
+    lines = [printable(line) if isinstance(line, str) else line for line in lines]
     if theme is None:
         return "\n".join(wrap(line) for line in lines)
     styles = html_styles() if theme == "html" else terminal_styles(PALETTES[theme], body)
     escape = html.escape if theme == "html" else str
     out, section = [], ""
     for i, line in enumerate(lines):
+        if not isinstance(line, str):  # a row of the table in color: each piece in its role
+            out.append(paint_spans([(text, styles[role]) for text, role in line]))
+            continue
         section = next((t for t in TITLES if line.startswith(t)), section)  # the last title so far
         title, title_role, role = _line_roles(i, line, section)
         out.append(paint(wrap(line), title, styles[title_role], styles[role], escape))
@@ -129,24 +140,22 @@ def _unpriced(s: dict) -> bool:
     return bool(s["unpriced"]) and not s["cost"]
 
 
-def _parts(r: dict, money) -> list[str]:
-    """Where the cost goes: each part's cost and share, under its group's title when the group has several."""
-    lines = [f"{'Where the cost goes':<{LABEL}}{'cost':>{COST}}{'% cost':>{SHARE}}"]
+def _parts(r: dict) -> list[dict]:
+    """The rows of "Where the cost goes" (formatting.parts_table): each part of the cost, under its group's title
+    when the group has several and a title; else at the top, where it stands for its group, with a bar of its own.
+    The output says how much of it is reasoning, in the overview's words."""
+    rows = []
     for key, title in TABLE_GROUPS:
-        rows = [p for p in r["parts"] if p["group"] == key]
-        if not rows:
-            continue
-        if title and len(rows) > 1:
-            lines.append(_row(title, money(sum(p["cost"] for p in rows)), sum(p["share"] for p in rows), 2))
-            indent = 4
-        else:
-            indent = 2
-        for p in rows:
+        parts = [p for p in r["parts"] if p["group"] == key]
+        under = bool(title) and len(parts) > 1
+        if under:
+            rows.append({"group": key, "depth": 0, "label": title, "cost": sum(p["cost"] for p in parts)})
+        for p in parts:
             label = p["label"]
             if p["part"] == "output" and p.get("reasoning") and p["cost"]:
-                label += f" ({p['reasoning'] / p['cost']:.0%} of it reasoning)"
-            lines.append(_row(label, money(p["cost"]), p["share"], indent))
-    return lines
+                label += f" ({p['reasoning'] / p['cost']:.0%} reasoning)"
+            rows.append({"group": key, "depth": int(under), "label": label, "cost": p["cost"]})
+    return rows
 
 
 def _first_request(r: dict) -> list[str]:

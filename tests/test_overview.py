@@ -16,7 +16,7 @@ from test_pi import EXTENSION, node  # noqa: F401  (node: the fixture that runs 
 
 from harnesstax import cli, logs, overview, prices, serve
 from harnesstax.dashboard import page
-from harnesstax.formatting import BOLD, END, PALETTES, dollars, foreground
+from harnesstax.formatting import BOLD, END, PALETTES, dollars, foreground, split_bar
 from harnesstax.session import group
 
 LAUNCHER = Path(__file__).resolve().parent.parent / "integrations" / "run_harnesstax.py"  # what the plug-ins run
@@ -433,10 +433,11 @@ def test_pis_panel_keeps_the_table_in_line_and_the_subagents_whole(tmp_path, nod
 def test_the_bar_of_the_whole_cost_splits_it_in_whole_cells_that_add_up():
     """As wide as the table, in the table's order: the cells rounding leaves go to the largest remainders, and a
     group whose share reads 1% or more gets a cell, from the group with the most; one under 1% may get none."""
-    groups = [{"group": "user", "cost": 1.0}, {"group": "context", "cost": 60.9}, {"group": "output", "cost": 38.1}]
-    assert overview._split_bar(groups, 100.0, 62) == [("█", "user"), ("█" * 37, "context"), ("█" * 24, "output")]
-    groups = [{"group": "prefix", "cost": 0.4}, {"group": "context", "cost": 61.0}, {"group": "other", "cost": 38.6}]
-    assert overview._split_bar(groups, 100.0, 62) == [("█" * 38, "context"), ("▒" * 24, "other")]
+    groups = {"user": 1.0, "context": 60.9, "output": 38.1}
+    assert split_bar(groups, 100.0, 62) == [("█", "user"), ("█" * 37, "context"), ("█" * 24, "output")]
+    groups = {"prefix": 0.4, "context": 61.0, "other": 38.6}
+    assert split_bar(groups, 100.0, 62) == [("█" * 38, "context"), ("▒" * 24, "other")]
+    assert split_bar({"prefix": 99.0, "output": 0.0}, 99.0, 62) == [("█" * 62, "prefix")]  # nothing: no cell
     colored = overview.render(SUMMARY, [], theme="dark").splitlines()
     head = next(i for i, line in enumerate(colored) if "Where the cost goes" in line)
     whole = re.sub(r"\x1b\[[0-9;]*m", "", colored[head - 1])

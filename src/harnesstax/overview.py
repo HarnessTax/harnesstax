@@ -20,8 +20,8 @@ from pathlib import Path
 
 from . import __version__, logs, prices
 from .adapters import can_read_zst
-from .formatting import (FULL, HATCH, PALETTES, WIDTH, bar, dollars, listing, paint, paint_spans, percent, plural,
-                         printable, terminal_styles, wrap)
+from .formatting import (PALETTES, dollars, listing, paint, paint_spans, parts_table, percent, plural, printable,
+                         share_out, terminal_styles, wrap)
 from .report import calls
 from .session import GROUP_LABELS, LABELS, PARTS, group
 
@@ -34,13 +34,7 @@ TABLE_NAME = 13  # "  Claude Code"
 TABLE = (("sessions", 9), ("cost", 11), ("prefix", 8), ("context", 9), ("output", 8), ("rest", 6))  # 64 columns, as
 # the table of parts: two spaces at least between the heads, so that they read as columns and not as a phrase
 SHARES = ("prefix", "context", "output")  # the groups with a column of their own
-# The table of parts, "Where the cost goes", as the session report (/ht) has it: each group of parts, then the parts
-# under it, each with its cost and its percentage of the total cost. A group's row also draws it as a bar, BAR
-# columns for the whole cost (a column is 5% of it), from BAR_START columns in, or further when a group's name is
-# longer; the bar gives up a column when the table would otherwise be wider than the overview.
-BAR, BAR_START = 20, 24
-COST, SHARE = 11, 8
-PARTS_SHOWN = PARTS + ("output",)
+PARTS_SHOWN = PARTS + ("output",)  # the parts "Where the cost goes" shows (formatting.parts_table), in its order
 
 
 def collect(found: list[tuple[str, Path]], progress=None) -> tuple[list[dict], list[Path]]:
@@ -291,53 +285,6 @@ def parts(s: dict) -> list[dict]:
     return rows
 
 
-def _parts_table(s: dict, colored: bool) -> list[list[tuple[str, str]]]:
-    """The table of parts, a row of pieces (text, role) per line. A group is bold, with a bar of its share in its
-    color (a hatch for "other"); a part under 1% of the cost is gray, the tools never called red. In color, a bar of
-    the whole cost, split into the groups, stands above the table, as wide as it is."""
-    total = s["total"]
-    if not total:
-        return []
-    rows = parts(s)
-    # The bars start at BAR_START, or a space after the longest group name (indented by 2) if that is further in.
-    start = max([BAR_START] + [2 + len(r["label"]) + 1 for r in rows if not r["depth"]])
-    width = min(BAR, WIDTH - start - COST - SHARE)  # (an "Output (100% reasoning)" leaves the bar a column less)
-    title = "Where the cost goes"
-    head = f"{title:<{start + width}}{'cost':>{COST}}{'% cost':>{SHARE}}"
-    out = [_split_bar([r for r in rows if not r["depth"]], total, len(head))] if colored else []
-    out.append([(title, "title"), (head[len(title):], "muted")])
-    for r in rows:
-        share = percent(r["cost"] / total)
-        numbers = f"{dollars(r['cost']):>{COST}}{share:>{SHARE}}"
-        if not r["depth"]:  # a group: its name, its bar, its numbers
-            drawn = bar(r["cost"] / total, width, hatch=r["group"] == "other")
-            out.append([("  ", ""), (r["label"], "headline"), (" " * (start - 2 - len(r["label"])), ""),
-                        (drawn, r["group"]), (" " * (width - len(drawn)), ""), (numbers, "text")])
-        else:  # a part, or under the tool definitions, those of the tools never called
-            indent = 2 + 2 * r["depth"]
-            if r["depth"] == 2:
-                role = "waste"
-            elif share == "<1%":
-                role = "muted"
-            else:
-                role = "text"
-            out.append([(" " * indent, ""), (f"{r['label']:<{start + width - indent}}{numbers}", role)])
-    return out
-
-
-def _split_bar(groups: list[dict], total: float, width: int) -> list[tuple[str, str]]:
-    """The whole cost as one bar `width` cells wide, split into the groups of parts in their colors and in the
-    table's order, as the dashboard's bar of all sessions. Each group gets its share of the cells, the cells rounding
-    leaves going to the largest remainders; a group whose share reads 1% or more gets one cell at least, taken from
-    the group with the most. Only in color: a bar of one character could not show where a group ends."""
-    cells = _cells([g["cost"] for g in groups], width, total)
-    for i, g in enumerate(groups):
-        if not cells[i] and percent(g["cost"] / total) != "<1%":
-            cells[cells.index(max(cells))] -= 1
-            cells[i] += 1
-    return [((HATCH if g["group"] == "other" else FULL) * n, g["group"]) for g, n in zip(groups, cells) if n]
-
-
 def _subagents(s: dict) -> list[list[tuple[str, str]]]:
     """What subagents spent, said as a share of the same total, which the parts above already add up to; and apart,
     the subagents whose model has no price, whose $0 is not what they cost. One line, as the session report's title
@@ -401,7 +348,8 @@ def render(summary: dict, notes: list[str], dashboard: list[str] | None = None, 
                                         "muted")],
             [(f"{dollars(a['total'])} at API prices · {plural(a['calls'], 'model call')}", "headline")], []]
     rows += _harness_table(summary["harnesses"])
-    rows += [[]] + _parts_table(a, colored=bool(theme)) + _subagents(a)
+    # Where the cost goes, with a bar for each group; in color, the bar of the whole cost above it
+    rows += [[]] + (parts_table(parts(a), a["total"], split=bool(theme)) if a["total"] else []) + _subagents(a)
     if notes:
         rows += [[]] + [[(note, "muted")] for note in notes]
     rows = [[(printable(text), role) for text, role in row] for row in rows]  # models' names from the logs too
@@ -464,19 +412,7 @@ def _whole_percents(values: list[float], total: float) -> list[str]:
     nothing."""
     if not total:
         return ["0%"] * len(values)
-    return ["<1%" if w == 0 and v > 0 else f"{w}%" for w, v in zip(_cells(values, 100, total), values)]
-
-
-def _cells(values: list[float], width: int, total: float) -> list[int]:
-    """`width` units shared out among `values` in proportion to their share of `total`, in whole units that add up
-    to `width`: each its whole part, then the units rounding leaves to the largest remainders."""
-    exact = [width * v / total for v in values]
-    whole = [int(x) for x in exact]
-    left_over = width - sum(whole)
-    largest_remainder_first = sorted(range(len(exact)), key=lambda i: whole[i] - exact[i])
-    for i in largest_remainder_first[:left_over]:
-        whole[i] += 1
-    return whole
+    return ["<1%" if w == 0 and v > 0 else f"{w}%" for w, v in zip(share_out(values, 100, total), values)]
 
 
 def date_range(first: str, last: str) -> str:
