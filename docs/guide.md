@@ -35,6 +35,8 @@ At the end, `harnesstax all` gives two ways to open the dashboard: a link (`http
 
 - The link answers only on your host, only to requests for 127.0.0.1, and on Linux only to your own user, except on
   WSL and on hosts where `/proc/net/tcp` cannot be read.
+- Open the link when `harnesstax all` or `/ht all` prints it. While no HarnessTax server runs, another user of a
+  shared host could answer at that address.
 - It stops an hour after your last visit; the next `harnesstax all` brings it back.
 - It uses port 4829 when that is free, and says so when the port changes.
 - On a host you reach over SSH, it also prints the command to run on your own computer first, such as
@@ -135,10 +137,10 @@ so they are not your bill. They still show where your usage goes, on one scale f
 
 No. HarnessTax reads your agents' logs and writes only to `~/.harnesstax`. It makes no network calls and has no
 telemetry. The dashboard is a single HTML file that loads nothing from the internet, and its link answers only on your
-host, only to requests for 127.0.0.1, and on Linux only to your own user, except on WSL and on hosts where
-`/proc/net/tcp` cannot be read. On a Mac or Windows computer that other people use at the same time, `--no-link` keeps
-the dashboard to its file. When you use your agent from a phone, what reaches the phone travels through your agent's
-own connection, not through HarnessTax.
+host, only to requests for 127.0.0.1, and on Linux only to your own user while HarnessTax runs, except on WSL and on
+hosts where `/proc/net/tcp` cannot be read. On a Mac or Windows computer that other people use at the same time,
+`--no-link` keeps the dashboard to its file. When you use your agent from a phone, what reaches the phone travels
+through your agent's own connection, not through HarnessTax.
 
 ### What if a model has no price?
 

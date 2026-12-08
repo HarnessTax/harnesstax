@@ -211,13 +211,14 @@ def test_ht_before_the_first_call_says_so(monkeypatch, capsys, tmp_path):
     assert capsys.readouterr().out == ""
 
 
-def test_logs_are_read_here_when_worker_processes_cannot_run(tmp_path, monkeypatch):
+@pytest.mark.parametrize("error", [OSError, NotImplementedError])  # NotImplementedError: a Python without sem_open
+def test_logs_are_read_here_when_worker_processes_cannot_run(tmp_path, monkeypatch, error):
     monkeypatch.setenv("HARNESSTAX_HOME", str(tmp_path / "home"))
     sessions(tmp_path)
     found = logs.everywhere([tmp_path])
 
     def no_processes(*args, **kwargs):
-        raise OSError("no processes here")
+        raise error("no processes here")
 
     monkeypatch.setattr(overview, "ProcessPoolExecutor", no_processes)
     reports, failed = overview.collect(found)

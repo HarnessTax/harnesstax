@@ -112,7 +112,7 @@ def _reports(jobs: list[tuple[str, Path]]):
             for r in results:
                 done += 1
                 yield r
-    except (BrokenProcessPool, OSError):
+    except (BrokenProcessPool, OSError, NotImplementedError):  # NotImplementedError: a Python without sem_open
         pass
     for job in jobs[done:]:
         yield _report(job)

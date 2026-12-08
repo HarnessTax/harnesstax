@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 import sys
 from functools import cache
 from pathlib import Path
@@ -25,7 +26,10 @@ def private_home() -> Path:
     a loose umask left open to others is closed again."""
     folder = home()
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    folder.chmod(0o700)
+    info = folder.lstat()
+    mine = not hasattr(os, "getuid") or info.st_uid == os.getuid()
+    if stat.S_ISDIR(info.st_mode) and mine and info.st_mode & 0o077:  # not a link to a folder, nor another's folder
+        folder.chmod(0o700)
     return folder
 
 

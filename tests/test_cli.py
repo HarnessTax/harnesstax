@@ -632,3 +632,31 @@ def test_the_agents_terminal_is_found_above_a_login_shell_that_runs_the_hook(mon
     monkeypatch.setattr(cli.os, "getppid", lambda: 500)
     monkeypatch.setattr(cli, "_run", lambda *command: processes.get(command[-1], ""))
     assert cli._parent_tty() == ("ttys003", "400")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="no modes")
+def test_a_folder_harnesstax_does_not_own_keeps_its_mode(tmp_path, monkeypatch):
+    """A link named ~/.harnesstax leaves its target as it is, and so does someone else's folder given as
+    HARNESSTAX_HOME: closing it would fail, or close a folder that other people use."""
+    target = tmp_path / "shared"
+    target.mkdir(mode=0o755)
+    target.chmod(0o755)
+    (tmp_path / "link").symlink_to(target)
+    monkeypatch.setenv("HARNESSTAX_HOME", str(tmp_path / "link"))
+    prices.private_home()
+    assert target.stat().st_mode & 0o777 == 0o755
+    monkeypatch.setenv("HARNESSTAX_HOME", str(target))
+    uid = os.getuid()
+    monkeypatch.setattr(prices.os, "getuid", lambda: uid + 1)  # as if it were someone else's
+    prices.private_home()
+    assert target.stat().st_mode & 0o777 == 0o755
+
+
+def test_out_needs_a_full_path_once_the_working_folder_is_gone(computer, monkeypatch, capsys):
+    gone = computer / "gone"
+    gone.mkdir()
+    monkeypatch.chdir(gone)
+    gone.rmdir()
+    assert cli.main(["all", _logs(computer), "--no-link", "--out", "d.html"]) == 1
+    assert "give --out a full path" in capsys.readouterr().err
+    assert not (prices.home() / "d.html").exists()

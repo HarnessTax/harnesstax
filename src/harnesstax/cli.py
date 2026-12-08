@@ -256,6 +256,11 @@ def _all(argv: list[str]) -> int:
     for folder in args.folders:
         if not folder.exists():
             raise Problem(f"no such folder: {folder}")
+    if args.out:
+        try:
+            args.out = args.out.absolute()  # the logs are read from another folder (overview._elsewhere)
+        except OSError:
+            raise Problem("the folder you are in no longer exists: give --out a full path.") from None
     theme, remote = _theme(), _seen_remotely()
     prices.table()  # what it says of a price file it leaves out prints now, above the coin, not among its lines
     with _working(theme) as progress:  # reading the logs and starting the link's server

@@ -10,9 +10,11 @@ page that points a name of its own at 127.0.0.1 ("DNS rebinding") sends that nam
 enough: a browser tries it at ::1 first, where another user's server can send a page, then stop, so that the page's
 next request for localhost reaches this server. A request for localhost (or [::1]) gets the same address at 127.0.0.1
 instead, which a page that came from elsewhere cannot read. Nor may a page show the dashboard in a frame. On Linux,
-other people on the computer cannot read it either: the server answers only connections of the user it runs as, which
-the kernel's table of sockets names (your browser, or the process of the SSH server that brings in your tunnel). On
-macOS and Windows, anyone logged in to the computer at the same time could open the link.
+other people on the computer cannot read it either while it runs: the server answers only connections of the user it
+runs as, which the kernel's table of sockets names (your browser, or the process of the SSH server that brings in your
+tunnel). While no server runs, another user's program may answer at the address: every answer has the browser clear
+what the address stored, so that a script such a page left behind reads one answer at most. On macOS and Windows,
+anyone logged in to the computer at the same time could open the link.
 
 One server runs at a time: it holds a lock for as long as it runs, so that two `harnesstax all` at once start one
 server, not two. It marks its answers with a header, so that a run knows the server on the port is this one, not
@@ -278,6 +280,11 @@ class _Page(http.server.BaseHTTPRequestHandler):
         # No other page may show it in a frame: browsers of now read the second header, older ones the first.
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+        # While no server runs, another user's program may answer at this address, and a page it sends may leave a
+        # script in the browser that reads what the address sends later (a service worker). The dashboard keeps
+        # nothing in the browser, so every answer has the browser clear what the address stored: such a script then
+        # reads one answer at most.
+        self.send_header("Clear-Site-Data", '"storage"')
         self.end_headers()
         if body and data:
             self.wfile.write(data)

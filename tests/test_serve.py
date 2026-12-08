@@ -100,7 +100,8 @@ def _guarded(headers) -> bool:
     return (headers[serve.MARK] == "1" and headers["Cache-Control"] == "no-store"
             and headers["Referrer-Policy"] == "no-referrer" and headers["X-Content-Type-Options"] == "nosniff"
             and headers["X-Frame-Options"] == "DENY"
-            and headers["Content-Security-Policy"] == "frame-ancestors 'none'")
+            and headers["Content-Security-Policy"] == "frame-ancestors 'none'"
+            and headers["Clear-Site-Data"] == '"storage"')  # a script another user's page left behind goes
 
 
 def test_the_link_is_the_server_itself_and_sends_the_newest_dashboard(page, servers):
