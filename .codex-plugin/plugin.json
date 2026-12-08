@@ -1,6 +1,6 @@
 {
   "name": "harnesstax",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "See where Codex spends your tokens. Type ht for the report of the session you are in, and ht all for every session on your host and a dashboard.",
   "license": "Apache-2.0",
   "skills": "./integrations/codex/skills/",
