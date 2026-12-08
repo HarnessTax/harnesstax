@@ -297,3 +297,42 @@ def test_claude_codes_tally_shows_only_where_it_covers_the_whole_session(tmp_pat
         notes = _tally_notes(tmp_path, name, tally, out)
         assert not any("tally" in n for n in notes), name
         assert any(f"{side}: by a few percent" in n for n in notes), name
+
+
+def test_claude_code_prompt_snapshots_keep_the_tool_definitions(tmp_path):
+    # Newer releases keep the tool definitions in a prompt snapshot, though not in the first one: the first call
+    # borrows them from the next snapshot, which also adds the CLI prefix.
+    def snapshot(t, **extra):
+        return {"type": "attachment", "timestamp": f"2026-01-01T00:00:{t}Z",
+                "attachment": {"type": "prompt_snapshot", "systemPrompt": ["You are an agent." * 20], **extra}}
+    tools = [{"name": n, "schema": {"name": n, "description": d, "input_schema": {"type": "object"}}}
+             for n, d in (("Bash", "run" * 50), ("WebFetch", "x" * 400))]
+    rows = [
+        snapshot("00"),
+        cc_user("u-01", None, "fix the bug"),
+        cc_assistant("x-02", "u-01", "r1", {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls"}},
+                     cc_usage(write5m=900)),
+        snapshot("03", cliPrefix="You are Claude Code.", tools=tools),
+        cc_user("u-04", "x-02", [{"type": "tool_result", "tool_use_id": "t1", "content": "file.py"}]),
+        cc_assistant("x-05", "u-04", "r2", {"type": "text", "text": "done"}, cc_usage(read=900, write5m=20)),
+    ]
+    s = claude_code.load(write(tmp_path / "s.jsonl", rows))
+    assert s.tool_defs_logged
+    for call in s.calls:
+        assert [(it.part, it.name) for it in call.prefix] == [("tool_defs", "Bash"), ("tool_defs", "WebFetch"),
+                                                              ("system", ""), ("system", "")]
+    report = analyze(s, split(s))
+    assert [t["name"] for t in report["tools"]["never_called"]] == ["WebFetch"]
+
+
+def test_claude_code_cache_writes_count_when_the_breakdown_is_zeros(tmp_path):
+    # Some gateways fill the breakdown by lifetime with zeros: the total still counts, at the default lifetime.
+    zeros = {**cc_usage(), "cache_creation_input_tokens": 1000}
+    split_up = {**cc_usage(), "cache_creation_input_tokens": 1000,
+                "cache_creation": {"ephemeral_5m_input_tokens": 300, "ephemeral_1h_input_tokens": 700}}
+    rows = [cc_user("u-01", None, "hi"), cc_assistant("x-02", "u-01", "r1", {"type": "text", "text": "a"}, zeros),
+            cc_user("u-03", "x-02", "again"),
+            cc_assistant("x-04", "u-03", "r2", {"type": "text", "text": "b"}, split_up)]
+    first, second = claude_code.load(write(tmp_path / "s.jsonl", rows)).calls
+    assert (first.usage.cache_write, first.usage.cache_write_long) == (1000, 0)
+    assert (second.usage.cache_write, second.usage.cache_write_long) == (300, 700)

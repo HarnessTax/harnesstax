@@ -6,7 +6,7 @@ writes one entry per content block, so the entries of one request share a reques
 
 What the log keeps of the prefix depends on the release:
 - request shapes (`api-request-shape`): every tool definition and the system prompt;
-- a prompt snapshot (`prompt_snapshot` attachment): the system prompt, but no tool definitions;
+- prompt snapshots (`prompt_snapshot` attachments): the system prompt, and in newer releases the tool definitions;
 - neither: the prefix is estimated as one piece, from the first call's input.
 """
 
@@ -217,9 +217,18 @@ def _nearest(times: list[tuple[str, str]], call: dict) -> str | None:
 
 
 def _snapshot(snapshots: list, call: dict, prefixes: _Prefixes) -> list[Item]:
-    """The prefix from the latest prompt snapshot before the call, if the log has one."""
+    """The prefix from the latest prompt snapshot before the call, if the log has one. Newer releases also keep the
+    tool definitions in a snapshot, though not in every one: a snapshot without them borrows them from the latest
+    earlier snapshot that has them, else from the first later one."""
     before = [s for t, _, s in snapshots if t <= call.get("timestamp", "")] or [s for _, _, s in snapshots[:1]]
-    return prefixes.from_snapshot(before[-1]) if before else prefixes.unknown()
+    if not before:
+        return prefixes.unknown()
+    snapshot = before[-1]
+    if not snapshot.get("tools"):
+        with_tools = [s for s in before if s.get("tools")] or [s for _, _, s in snapshots if s.get("tools")][:1]
+        if with_tools:
+            snapshot = {"cliPrefix": with_tools[-1].get("cliPrefix"), **snapshot, "tools": with_tools[-1]["tools"]}
+    return prefixes.from_snapshot(snapshot)
 
 
 def _usage(message: dict) -> Usage:
@@ -230,11 +239,12 @@ def _usage(message: dict) -> Usage:
         cache = part.get("cache_creation") or {}
         usage.fresh += part.get("input_tokens") or 0
         usage.cache_read += part.get("cache_read_input_tokens") or 0
-        if cache:
-            usage.cache_write += cache.get("ephemeral_5m_input_tokens") or 0
-            usage.cache_write_long += cache.get("ephemeral_1h_input_tokens") or 0
-        else:
-            usage.cache_write += part.get("cache_creation_input_tokens") or 0
+        written = part.get("cache_creation_input_tokens") or 0
+        short, long = cache.get("ephemeral_5m_input_tokens") or 0, cache.get("ephemeral_1h_input_tokens") or 0
+        # The breakdown by lifetime, when it accounts for every token written; else (a gateway that fills it with
+        # zeros, say) the total, its unexplained part at the default lifetime.
+        usage.cache_write += short + max(0, written - short - long)
+        usage.cache_write_long += long
         usage.output += part.get("output_tokens") or 0
     thinking = (u.get("output_tokens_details") or {}).get("thinking_tokens")
     if thinking is not None and u.get("output_tokens"):
@@ -327,11 +337,17 @@ class _Prefixes:
         return [self.items.get("harness_prompt", "", None)]
 
     def from_snapshot(self, snapshot: dict) -> list[Item]:
-        """The prefix a prompt snapshot describes: the system prompt, and tool definitions of unknown size."""
+        """The prefix a prompt snapshot describes: the system prompt, and the tool definitions when it keeps them (else
+        one item of unknown size)."""
         self.system_logged = True
-        system = [self.items.get("system", "", text) for text in snapshot.get("systemPrompt") or []
-                  if isinstance(text, str)]
-        return [self.items.get("tool_defs", "", None)] + system
+        texts = [snapshot.get("cliPrefix")] + list(snapshot.get("systemPrompt") or [])
+        system = [self.items.get("system", "", text) for text in texts if isinstance(text, str) and text]
+        tools = [t for t in snapshot.get("tools") or [] if isinstance(t, dict) and t.get("name")]
+        if not tools:
+            return [self.items.get("tool_defs", "", None)] + system
+        self.tools_logged = True
+        return [self.items.get("tool_defs", t["name"], json.dumps(t.get("schema") or t, sort_keys=True))
+                for t in tools] + system
 
     def from_shape(self, key: str, shape: dict) -> list[Item]:
         """The prefix a request shape describes; `key` is the shape's hash, which names the same shape every time."""
