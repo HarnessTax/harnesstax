@@ -43,8 +43,28 @@ uvx harnesstax all --open
 | Codex | `codex plugin marketplace add HarnessTax/harnesstax`<br>`codex plugin add harnesstax@harnesstax` | `ht` |
 | Pi | `pi install npm:harnesstax` | `/ht` |
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/terminal-ht-dark.svg"><img alt="Claude Code after typing /ht: the report of the session, with bars of where its cost goes" src="docs/images/terminal-ht-light.svg"></picture>
+
 `/ht all` (`ht all` in Codex) shows the overview of every session and writes the dashboard. When you quit Claude
 Code or Pi, the session's report prints in your terminal.
+
+### From your phone
+
+HarnessTax works with [Remote Control](https://code.claude.com/docs/en/remote-control), where the Claude app on your
+phone drives Claude Code on your host. To see every session, send Claude:
+
+```text
+Run uvx harnesstax all and show me its output exactly as printed.
+```
+
+To install the plug-in, send:
+
+```text
+Run claude plugin install harnesstax --marketplace HarnessTax/harnesstax
+```
+
+Then send `/reload-plugins` and `/ht`. With Remote Control on, the report comes as Claude's reply, for the cost of one
+model call.
 
 For more details:
 
