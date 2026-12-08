@@ -60,7 +60,8 @@ def collect(found: list[tuple[str, Path]], progress=None) -> tuple[list[dict], l
         except OSError:  # gone since it was found, or a broken link
             failed.append(path)
             continue
-        cache_file = folder / (hashlib.sha1(str(path).encode()).hexdigest()[:20] + ".json")
+        # (os.fsencode: a file name need not be UTF-8)
+        cache_file = folder / (hashlib.sha1(os.fsencode(path)).hexdigest()[:20] + ".json")
         cached = _read(cache_file)
         if cached.get("key") == key:
             reports.append(cached["report"])

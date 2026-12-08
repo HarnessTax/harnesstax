@@ -35,6 +35,7 @@ FULL, HATCH = "█", "▒"
 NUMBER = r"[(<~]*\$?\d[\d,.]*[%KMBx]?\)?"
 GLUE = "\u00a0"  # a space that textwrap does not break at
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")  # control characters: C0, DEL and C1
+SURROGATE = re.compile(r"[\ud800-\udfff]")  # half of a character: what Python makes of a byte that is not UTF-8
 
 
 def dollars(x: float) -> str:
@@ -72,8 +73,9 @@ def listing(items: list[str], most: int | None = None) -> str:
 
 def printable(text: str) -> str:
     """Text as a terminal may show it, without control characters. A log's text (a model's or a tool's name, a
-    command) could use them to move the cursor, change the colors or set the clipboard (OSC 52)."""
-    return CONTROL.sub("", text)
+    command) could use them to move the cursor, change the colors or set the clipboard (OSC 52). What is no
+    character, such as a byte of a file name that is not UTF-8, shows as "�": it could not be printed."""
+    return SURROGATE.sub("\ufffd", CONTROL.sub("", text))
 
 
 def wrap(line: str) -> str:

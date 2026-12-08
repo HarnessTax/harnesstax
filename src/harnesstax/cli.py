@@ -226,10 +226,14 @@ def save(result: dict) -> Path:
 
 
 def _write(path: Path, text: str) -> None:
-    """Write a file whole: whoever reads it meanwhile (the status line) sees the old content or the new one."""
+    """Write a file whole: whoever reads it meanwhile (the status line) sees the old content or the new one. A write
+    that fails leaves nothing behind."""
     part = path.with_name(f"{path.name}.{os.getpid()}.part")
-    part.write_text(text)
-    os.replace(part, path)
+    try:
+        part.write_text(text)
+        os.replace(part, path)
+    finally:
+        part.unlink(missing_ok=True)  # there still only if the write failed
 
 
 def _all_parser() -> argparse.ArgumentParser:

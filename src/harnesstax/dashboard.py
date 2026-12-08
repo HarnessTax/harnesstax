@@ -50,7 +50,9 @@ def write(summary: dict, reports: list[dict], path: Path, notes: list[str], wher
     in one step, so that a browser reloading the link never gets half a page; only you can read it."""
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(f".{path.name}.{os.getpid()}.part")
-    with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+    # (errors="replace": a "?" for what is no character, such as a byte of a file name that is not UTF-8)
+    with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8",
+                   errors="replace") as f:
         f.write(page(summary, reports, notes, where))
     os.replace(part, path)
     return path

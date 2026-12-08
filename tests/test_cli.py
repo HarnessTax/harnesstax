@@ -468,6 +468,27 @@ def test_control_characters_in_a_log_never_reach_the_terminal(computer, capsys, 
         assert BOLD in out and "]52;c;" in text and not CONTROL.search(text), args
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="a file name that is not UTF-8, which macOS refuses")
+def test_a_log_whose_name_is_not_utf8_is_read_and_its_report_saved(computer, capsys):
+    log = _cc_log(computer / "logs" / "projects" / "-w" / os.fsdecode(b"caf\xe9\x7f.jsonl"))
+    for _ in range(2):  # (the second time, from the cache)
+        assert cli.main(["all", str(computer / "logs"), "--no-link"]) == 0
+        assert capsys.readouterr().out.startswith("HarnessTax · 1 session · ")
+    assert cli.main([str(log), "--save"]) == 0
+    assert capsys.readouterr().out.startswith("HarnessTax · Claude Code session caf\ufffd · ")
+    saved = sorted(f.name for f in cli.reports_dir().iterdir())
+    assert saved == [f"claude-code-{log.stem}.json", f"claude-code-{log.stem}.txt"]  # and nothing half written
+
+
+def test_a_report_that_cannot_be_saved_leaves_nothing_behind(tmp_path, monkeypatch):
+    def full(*args):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(cli.os, "replace", full)
+    with pytest.raises(OSError):
+        cli._write(tmp_path / "report.txt", "text")
+    assert list(tmp_path.iterdir()) == []
+
+
 # While `all` reads the logs: a coin at once on a terminal, then nothing left of it.
 
 ERASE = "\r\x1b[2K" + "\x1b[A\x1b[2K" * 2  # the line of progress, then the two lines of the coin above it
