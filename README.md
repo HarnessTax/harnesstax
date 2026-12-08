@@ -4,7 +4,7 @@
 
 **An accountant for your coding agent's tokens.**
 
-HarnessTax reads the logs that Claude Code, Codex and Pi already keep on your host.<br>
+HarnessTax reads the logs that Claude Code, Codex and Pi already keep and shows where your tokens go.<br>
 It runs locally and makes no model calls, so the analysis adds no cost.
 
 [Website](https://harnesstax.github.io/accountant/) · [Paper](https://arxiv.org/abs/2612.05657) · [How it counts](docs/method.md) · [Guide](docs/guide.md)
@@ -17,18 +17,15 @@ It runs locally and makes no model calls, so the analysis adds no cost.
 uvx harnesstax all --open
 ```
 
-This command reads every Claude Code, Codex and Pi session on your host. It prints an overview and opens a dashboard
-in your browser.
+The command prints an overview and opens a dashboard in your browser.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/terminal-all-dark.svg"><img alt="What harnesstax all prints: the total cost, the cost of each agent, and where the cost goes" src="docs/images/terminal-all-light.svg"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/terminal-all-dark.svg"><img alt="The overview that harnesstax all prints, with the cost of each agent and where the cost goes" src="docs/images/terminal-all-light.svg"></picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png"><img alt="The dashboard: the total cost, and where the cost goes for all agents and for each one" src="docs/images/dashboard-light.png" width="556"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png"><img alt="The dashboard, with the total cost and where the cost goes for all agents and for each one" src="docs/images/dashboard-light.png" width="556"></picture>
 
 <sub>The pictures show a sample of the paper's public runs.</sub>
 
 ## Understand the session you are in
-
-Install the plug-in once. Then type `/ht` to see the report of the session you are in.
 
 | Agent | Install once | Then type |
 |---|---|---|
@@ -36,26 +33,29 @@ Install the plug-in once. Then type `/ht` to see the report of the session you a
 | Codex | `codex plugin marketplace add HarnessTax/harnesstax`<br>`codex plugin add harnesstax@harnesstax` | `ht` |
 | Pi | `pi install npm:harnesstax` | `/ht` |
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/terminal-ht-dark.svg"><img alt="What /ht prints in Claude Code: the cost of the session, and where it goes" src="docs/images/terminal-ht-light.svg"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/terminal-ht-dark.svg"><img alt="The report that /ht prints in Claude Code, with the cost of the session and where it goes" src="docs/images/terminal-ht-light.svg"></picture>
 
-`/ht all` covers every session and writes the dashboard. When you quit, the full report prints in your terminal.
+`/ht all` (`ht all` in Codex) shows the overview of every session and writes the dashboard. When you quit, the
+session's report prints in your terminal.
+
+While Remote Control is on, `/ht` in Claude Code costs one model call. The report then comes as Claude's reply, so
+that your phone can show it.
 
 ## What it counts
 
-Every model call re-sends what came before it. HarnessTax splits the cost of each call into five parts, as the paper
-does.
+HarnessTax splits the cost of each model call into the parts below, following the method of our paper. The parts of
+a call add up to its cost.
 
 | Part | What it is |
 |---|---|
-| **Prefix** | Tool definitions, the system prompt and instructions such as `CLAUDE.md`. Every call pays for it again. |
+| **Prefix** | Tool definitions, the system prompt and instructions such as `CLAUDE.md` or `AGENTS.md`. The agent sends it again with every call. |
 | **User prompts** | What you typed. |
-| **Accumulated context** | Tool outputs, earlier responses and reasoning, and messages between agents. Every later call sends it again. |
+| **Accumulated context** | Tool outputs, earlier responses and reasoning, messages between agents, and compaction summaries. Each later call sends it again. |
 | **Other** | Compaction requests, and input that the log does not keep. |
 | **Output** | What the model writes, reasoning included. |
 
-The parts add up to the cost of each call. We price every call with one fixed list of public API prices. On a
-subscription, the report shows what the same tokens would cost through the API. The [guide](docs/guide.md) lists every
-command, and [How it counts](docs/method.md) gives the method in full.
+We price calls with one fixed list of public API prices. On a subscription, the report shows what the same tokens
+would cost through the API. [How it counts](docs/method.md) gives the method in full.
 
 ## Contributing
 
@@ -71,9 +71,9 @@ PYTHONPATH=src python3 -m harnesstax all    # run from a clone
 
 ## Citation
 
-HarnessTax comes from our paper,
+If you use HarnessTax, please cite our paper,
 [*HarnessTax: How Much Does the Harness Matter for Coding Agents?*](https://arxiv.org/abs/2612.05657) The scripts in
-[`paper/`](paper/) rebuild its figures and tables.
+[`paper/`](paper/) rebuild most of its figures and tables.
 
 ```bibtex
 @misc{pan2026harnesstaxdoesharnessmatter,
