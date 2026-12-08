@@ -6,6 +6,7 @@ so each session's report is kept in ~/.harnesstax/cache and made again only when
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -96,17 +97,42 @@ def _one_per_session(reports: list[dict]) -> list[dict]:
 def _reports(jobs: list[tuple[str, Path]]):
     """The report of each (harness, log) pair, in order, read by several processes at once. If they cannot start,
     or one dies (out of memory, say), the rest are read in this process."""
+    jobs = [(harness, Path(log).absolute()) for harness, log in jobs]  # the processes start in another folder
     done = 0
     try:
-        with ProcessPoolExecutor(max_workers=min(WORKERS, os.cpu_count() or 1), initializer=_same_environment,
-                                 initargs=(dict(os.environ),)) as pool:
-            for r in pool.map(_report, jobs):
+        with _elsewhere():  # every process starts here: the pool's helper, then the readers the logs are handed to
+            pool = ProcessPoolExecutor(max_workers=min(WORKERS, os.cpu_count() or 1), initializer=_same_environment,
+                                       initargs=(dict(os.environ),))
+            try:
+                results = pool.map(_report, jobs)  # hands out every log at once
+            except BaseException:
+                pool.shutdown(cancel_futures=True)
+                raise
+        with pool:
+            for r in results:
                 done += 1
                 yield r
     except (BrokenProcessPool, OSError):
         pass
     for job in jobs[done:]:
         yield _report(job)
+
+
+@contextlib.contextmanager
+def _elsewhere():
+    """Work in HarnessTax's own folder for a moment. A process started as a new Python (on macOS, and on Linux from
+    Python 3.14) puts its working folder first on its module path: started in the user's project, it would import a
+    file there named like one of Python's own modules, such as threading.py."""
+    try:
+        here = os.getcwd()
+    except OSError:  # the working folder is gone
+        here = None
+    os.chdir(prices.private_home())
+    try:
+        yield
+    finally:
+        if here:
+            os.chdir(here)
 
 
 def _same_environment(environ: dict[str, str]) -> None:

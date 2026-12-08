@@ -442,3 +442,24 @@ def test_the_bar_of_the_whole_cost_splits_it_in_whole_cells_that_add_up():
     assert len(whole) == len(overview.render(SUMMARY, []).split("\n\n")[2].splitlines()[0]) == 64
     assert colored[head - 2] == ""  # a line of its own, right above the table's title
     assert "████" not in overview.render(SUMMARY, []).split("\n\n")[2].splitlines()[0]  # without color: no such bar
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="no fork server")
+@pytest.mark.parametrize("method", ["spawn", "forkserver"])
+def test_no_file_of_the_users_project_runs_in_the_processes_that_read_logs(tmp_path, method):
+    """A process started as a new Python puts its working folder first on its module path. Started in the user's
+    project, it would import a file there named like a module of Python's own, such as threading.py."""
+    sessions(tmp_path / "logs")
+    (tmp_path / "site").mkdir()
+    (tmp_path / "site" / "sitecustomize.py").write_text(
+        f"import multiprocessing\nmultiprocessing.set_start_method({method!r}, force=True)\n")
+    project, ran = tmp_path / "project", tmp_path / "ran.txt"
+    project.mkdir()
+    for name in ("threading", "runpy", "selectors", "pickle", "queue", "signal", "struct", "weakref"):
+        (project / f"{name}.py").write_text(f"open({str(ran)!r}, 'a').write({name!r} + '\\n')\n")
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "HARNESSTAX_HOME": str(tmp_path / "home"),
+           "PYTHONPATH": str(tmp_path / "site"), "PYTHONUTF8": "1"}
+    out = subprocess.run([sys.executable, str(LAUNCHER), "all", str(tmp_path / "logs"), "--no-link"], env=env,
+                         cwd=project, capture_output=True, encoding="utf-8", timeout=120)
+    assert out.stdout.startswith("HarnessTax · 3 sessions · ")
+    assert not ran.exists(), ran.read_text()
