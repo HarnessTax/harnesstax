@@ -20,7 +20,7 @@ from pathlib import Path
 from . import __version__, logs, prices
 from .adapters import can_read_zst
 from .formatting import (FULL, HATCH, PALETTES, WIDTH, bar, dollars, listing, paint, paint_spans, percent, plural,
-                         terminal_styles, wrap)
+                         printable, terminal_styles, wrap)
 from .report import calls
 from .session import GROUP_LABELS, LABELS, PARTS, group
 
@@ -364,6 +364,7 @@ def render(summary: dict, notes: list[str], dashboard: list[str] | None = None, 
     with no theme, plain text whose bars are the same characters. A line of the dashboard's is never wrapped: a link
     or a path cut in two could not be clicked or copied."""
     a = summary["all"]
+    notes = [printable(note) for note in notes]  # they name models from the logs
     if not a["sessions"]:
         found = "no session with a price for its model" if summary["unpriced"] else "no session with model calls"
         return "\n".join([f"HarnessTax: {found} found.", *notes])
@@ -375,6 +376,7 @@ def render(summary: dict, notes: list[str], dashboard: list[str] | None = None, 
     rows += [[]] + _parts_table(a, colored=bool(theme)) + _subagents(a)
     if notes:
         rows += [[]] + [[(note, "muted")] for note in notes]
+    rows = [[(printable(text), role) for text, role in row] for row in rows]  # models' names from the logs too
     # The dashboard's own lines start two rows down, under a blank line and its title: they are never wrapped.
     first_unwrapped = len(rows) + 2
     if dashboard:

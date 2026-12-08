@@ -6,8 +6,8 @@ from __future__ import annotations
 import html
 import re
 
-from .formatting import (PALETTES, dollars, html_styles, listing, paint, percent, plural, short_number, shorten,
-                         terminal_styles, wrap)
+from .formatting import (PALETTES, dollars, html_styles, listing, paint, percent, plural, printable, short_number,
+                         shorten, terminal_styles, wrap)
 from .session import LABELS
 
 TITLES = ("Where the cost goes", "First request", "Tools", "Context growth", "Subagents", "Calls by role", "Notes")
@@ -53,6 +53,7 @@ def render(r: dict, theme: str | None = None, body: bool = False) -> str:
     lines += _subagents(r, money)
     if r["notes"]:
         lines += ["", "Notes"] + [f"  - {n}" for n in r["notes"]]
+    lines = [printable(line) for line in lines]  # what comes from the log, before any color of the report's own
     if theme is None:
         return "\n".join(wrap(line) for line in lines)
     styles = html_styles() if theme == "html" else terminal_styles(PALETTES[theme], body)

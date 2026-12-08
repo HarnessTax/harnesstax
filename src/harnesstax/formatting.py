@@ -34,6 +34,7 @@ FULL, HATCH = "█", "▒"
 # it and the word after it.
 NUMBER = r"[(<~]*\$?\d[\d,.]*[%KMBx]?\)?"
 GLUE = "\u00a0"  # a space that textwrap does not break at
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")  # control characters: C0, DEL and C1
 
 
 def dollars(x: float) -> str:
@@ -67,6 +68,12 @@ def listing(items: list[str], most: int | None = None) -> str:
     if most is not None and len(items) > most + 1:
         items = items[:most] + [f"{len(items) - most} more"]
     return " and ".join(items) if len(items) < 3 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def printable(text: str) -> str:
+    """Text as a terminal may show it, without control characters. A log's text (a model's or a tool's name, a
+    command) could use them to move the cursor, change the colors or set the clipboard (OSC 52)."""
+    return CONTROL.sub("", text)
 
 
 def wrap(line: str) -> str:

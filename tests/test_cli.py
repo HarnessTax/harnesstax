@@ -435,6 +435,39 @@ def test_pis_extension_names_its_own_command_for_bringing_the_link_back(computer
     assert "  It stops an hour after the last visit; /ht all brings it back." in capsys.readouterr().out.splitlines()
 
 
+# What a log holds reaches the terminal as text: none of its control characters.
+
+ESCAPES = "\x1b]52;c;ZWNobyBwd25lZA==\x07\x1b[2K\x1b[31mRED\x9b1m\x7f"  # OSC 52 sets the clipboard; \x9b: C1's CSI
+CONTROL = re.compile(r"[\x00-\x09\x0b-\x1f\x7f-\x9f]")  # every control character but the newline
+
+
+def test_control_characters_in_a_log_never_reach_the_terminal(computer, capsys, monkeypatch):
+    """A tool's or a model's name, a subagent's type and a command in a log can hold control characters, such as OSC 52,
+    which would set the clipboard. The report and the overview print that text without them, in their own colors."""
+    from make_logs import cc_assistant, cc_usage, cc_user, write
+    bash = {"type": "tool_use", "name": f"Bash{ESCAPES}", "input": {"command": f"cat README.md {ESCAPES}"}}
+    model = f"claude-haiku-4-5{ESCAPES}"  # no price: the notes name it too
+    log = write(computer / "logs" / "projects" / "-w" / "s.jsonl", [
+        cc_user("u01", None, "go"),
+        cc_assistant("a02", "u01", "r1", {**bash, "id": "c1"}, cc_usage(fresh=3000)),
+        cc_user("u03", "a02", [{"type": "tool_result", "tool_use_id": "c1", "content": "z" * 3000}]),
+        cc_assistant("a04", "u03", "r2", {"type": "text", "text": "ok"}, cc_usage(read=3000, write5m=1200))])
+    subagents = log.parent / "s" / "subagents"
+    write(subagents / "agent-x.jsonl", [  # the subagent repeats the main agent's call: the report quotes the command
+        cc_user("v01", None, "look"),
+        cc_assistant("w02", "v01", "q1", {**bash, "id": "d1"}, cc_usage(fresh=2000), model),
+        cc_user("v03", "w02", [{"type": "tool_result", "tool_use_id": "d1", "content": "z" * 3000}]),
+        cc_assistant("w04", "v03", "q2", {"type": "text", "text": "done"}, cc_usage(read=2000), model)])
+    (subagents / "agent-x.meta.json").write_text(json.dumps({"agentType": f"Explore{ESCAPES}"}))
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    for args in ([str(log)], ["all", str(computer / "logs"), "--no-link"]):
+        assert cli.main(args) == 0
+        out = capsys.readouterr().out
+        text = re.sub(r"\x1b\[[0-9;]*m", "", out)  # the report's own colors
+        assert BOLD in out and "]52;c;" in text and not CONTROL.search(text), args
+
+
 # While `all` reads the logs: a coin at once on a terminal, then nothing left of it.
 
 ERASE = "\r\x1b[2K" + "\x1b[A\x1b[2K" * 2  # the line of progress, then the two lines of the coin above it
