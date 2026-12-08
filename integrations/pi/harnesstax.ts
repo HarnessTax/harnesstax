@@ -8,8 +8,8 @@
  * - It records the system prompt and tool definitions Pi sends, which Pi's session log does not keep, so the
  *   report can price each tool definition.
  *
- * Install: `pi install git:github.com/HarnessTax/harnesstax`. It runs the harnesstax code of the same repository
- * with `python3`, through the repository's launcher, or the `harnesstax` command when this file is used on its own.
+ * Install: `pi install npm:harnesstax`. It runs the harnesstax code of the same package with `python3`, through the
+ * package's launcher, or the `harnesstax` command when this file is used on its own.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Key, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";

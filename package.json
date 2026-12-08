@@ -1,10 +1,9 @@
 {
   "name": "harnesstax",
   "version": "0.1.0",
-  "private": true,
   "description": "See where your Pi tokens go: /ht for the session you are in, /ht all for all your sessions and a dashboard.",
   "license": "Apache-2.0",
-  "repository": "github:HarnessTax/harnesstax",
+  "repository": {"type": "git", "url": "git+https://github.com/HarnessTax/harnesstax.git"},
   "keywords": ["pi-package", "coding-agents", "token-usage", "llm-cost"],
   "files": ["integrations/pi/", "integrations/run_harnesstax.py", "src/harnesstax/**/*.py", "src/harnesstax/prices.json", "README.md", "LICENSE"],
   "pi": {

@@ -57,7 +57,6 @@ and Pi keeps one in its footer. When you quit, the full report prints in your te
   terminal's `COLORFGBG`; without it, text keeps the terminal's own color. `NO_COLOR=1` turns colors off.
 - With the command installed (`pipx install harnesstax`), the status line can keep a running summary. Add to
   `~/.claude/settings.json`: `{"statusLine": {"type": "command", "command": "harnesstax statusline"}}`.
-  <!-- TODO(release): pipx works once harnesstax is on PyPI. -->
 
 ### Codex
 
@@ -83,9 +82,8 @@ send it one of these messages.
 
 To try it without installing anything:
 
-<!-- TODO(release): once harnesstax is on PyPI, this becomes `uvx harnesstax all`. -->
 ```text
-Run uvx --from git+https://github.com/HarnessTax/harnesstax harnesstax all and show me its output exactly as printed.
+Run uvx harnesstax all and show me its output exactly as printed.
 ```
 
 To install the plug-in in Claude Code:

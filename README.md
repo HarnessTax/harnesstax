@@ -13,9 +13,8 @@ It runs locally and makes no model calls, so the analysis adds no cost.
 
 ## Understand every session on your host
 
-<!-- TODO(release): once harnesstax is on PyPI, this becomes `uvx harnesstax all --open`. -->
 ```bash
-uvx --from git+https://github.com/HarnessTax/harnesstax harnesstax all --open
+uvx harnesstax all --open
 ```
 
 This command reads every Claude Code, Codex and Pi session on your host. It prints an overview and opens a dashboard
@@ -35,7 +34,7 @@ Install the plug-in once. Then type `/ht` to see the report of the session you a
 |---|---|---|
 | Claude Code | `/plugin marketplace add HarnessTax/harnesstax`<br>`/plugin install harnesstax@harnesstax` | `/ht` |
 | Codex | `codex plugin marketplace add HarnessTax/harnesstax`<br>`codex plugin add harnesstax@harnesstax` | `ht` |
-| Pi | `pi install git:github.com/HarnessTax/harnesstax` | `/ht` |
+| Pi | `pi install npm:harnesstax` | `/ht` |
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/terminal-ht-dark.svg"><img alt="What /ht prints in Claude Code: the cost of the session, and where it goes" src="docs/images/terminal-ht-light.svg"></picture>
 
