@@ -19,7 +19,9 @@ from harnesstax.dashboard import page
 from harnesstax.formatting import BOLD, END, PALETTES, dollars, foreground, split_bar
 from harnesstax.session import group
 
-LAUNCHER = Path(__file__).resolve().parent.parent / "integrations" / "run_harnesstax.py"  # what the plug-ins run
+ROOT = Path(__file__).resolve().parent.parent
+LAUNCHER = ROOT / "integrations" / "run_harnesstax.py"  # what the plug-ins of Claude Code and Pi run
+LAUNCHERS = [LAUNCHER, ROOT / "src" / "codex-plugin" / "run_harnesstax.py"]  # and Codex's
 
 
 def sessions(folder):
@@ -100,7 +102,8 @@ def test_reports_are_read_again_only_when_their_log_changes(tmp_path, monkeypatc
 
 @pytest.mark.skipif(sys.platform == "win32", reason="no fork server")
 @pytest.mark.parametrize("method", ["spawn", "forkserver"])  # macOS's way to start a process; Linux's from 3.14
-def test_the_launcher_runs_all_where_the_processes_that_read_logs_start_as_new_pythons(tmp_path, method):
+@pytest.mark.parametrize("launcher", LAUNCHERS, ids=["plug-ins", "codex"])
+def test_the_launcher_runs_all_where_the_processes_that_read_logs_start_as_new_pythons(tmp_path, method, launcher):
     """Each process that reads logs runs the plug-ins' launcher again, for its path: not the command too, which
     failed in each of them and left one process to read every log."""
     sessions(tmp_path / "logs")
@@ -109,7 +112,7 @@ def test_the_launcher_runs_all_where_the_processes_that_read_logs_start_as_new_p
         f"import multiprocessing\nmultiprocessing.set_start_method({method!r}, force=True)\n")
     env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "HARNESSTAX_HOME": str(tmp_path / "home"),
            "PYTHONPATH": str(tmp_path / "site"), "PYTHONUTF8": "1"}
-    out = subprocess.run([sys.executable, str(LAUNCHER), "all", str(tmp_path / "logs"), "--no-link"], env=env,
+    out = subprocess.run([sys.executable, str(launcher), "all", str(tmp_path / "logs"), "--no-link"], env=env,
                          capture_output=True, encoding="utf-8", timeout=120)
     assert (out.returncode, out.stderr) == (0, "")
     assert out.stdout.startswith("HarnessTax · 3 sessions · ")
@@ -467,7 +470,8 @@ def test_the_bar_of_the_whole_cost_splits_it_in_whole_cells_that_add_up():
 
 @pytest.mark.skipif(sys.platform == "win32", reason="no fork server")
 @pytest.mark.parametrize("method", ["spawn", "forkserver"])
-def test_no_file_of_the_users_project_runs_in_the_processes_that_read_logs(tmp_path, method):
+@pytest.mark.parametrize("launcher", LAUNCHERS, ids=["plug-ins", "codex"])
+def test_no_file_of_the_users_project_runs_in_the_processes_that_read_logs(tmp_path, method, launcher):
     """A process started as a new Python puts its working folder first on its module path. Started in the user's
     project, it would import a file there named like a module of Python's own, such as threading.py."""
     sessions(tmp_path / "logs")
@@ -480,7 +484,7 @@ def test_no_file_of_the_users_project_runs_in_the_processes_that_read_logs(tmp_p
         (project / f"{name}.py").write_text(f"open({str(ran)!r}, 'a').write({name!r} + '\\n')\n")
     env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "HARNESSTAX_HOME": str(tmp_path / "home"),
            "PYTHONPATH": str(tmp_path / "site"), "PYTHONUTF8": "1"}
-    out = subprocess.run([sys.executable, str(LAUNCHER), "all", str(tmp_path / "logs"), "--no-link"], env=env,
+    out = subprocess.run([sys.executable, str(launcher), "all", str(tmp_path / "logs"), "--no-link"], env=env,
                          cwd=project, capture_output=True, encoding="utf-8", timeout=120)
     assert out.stdout.startswith("HarnessTax · 3 sessions · ")
     assert not ran.exists(), ran.read_text()

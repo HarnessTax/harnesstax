@@ -1,3 +1,7 @@
-# The sdist carries what its tests need: their helpers, and the Pi extension and launcher that tests/test_pi.py runs.
+# The sdist carries what its tests need: their helpers, the Pi extension and launchers that tests/test_pi.py and
+# tests/test_overview.py run, and the plug-ins' manifests that tests/test_plugins.py reads.
 recursive-include tests *.py
 include integrations/run_harnesstax.py integrations/pi/harnesstax.ts
+include .agents/plugins/marketplace.json .claude-plugin/marketplace.json .claude-plugin/plugin.json
+include integrations/claude-code/hooks.json src/.codex-plugin/plugin.json package.json
+recursive-include src/codex-plugin *.json *.py *.md

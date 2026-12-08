@@ -47,6 +47,7 @@ version = {attr = "harnesstax.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+include = ["harnesstax*"]  # not src/codex-plugin/: Codex's plug-in, which Codex installs from src/
 
 [tool.setuptools.package-data]
 harnesstax = ["prices.json"]

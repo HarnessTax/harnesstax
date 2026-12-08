@@ -1,0 +1,11 @@
+{
+  "name": "harnesstax",
+  "owner": {"name": "HarnessTax"},
+  "plugins": [
+    {
+      "name": "harnesstax",
+      "source": "./src",
+      "description": "See where Codex spends your tokens, in the session you are in and in every session on your host."
+    }
+  ]
+}

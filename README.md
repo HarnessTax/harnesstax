@@ -77,7 +77,8 @@ For more details:
 HarnessTax is plain Python with no dependencies. Each agent has an adapter in
 [`src/harnesstax/adapters/`](src/harnesstax/adapters/) that reads its logs. The cost split and the reports are the same
 for every agent. To add an agent, start with [`adapters/__init__.py`](src/harnesstax/adapters/__init__.py), which
-describes what an adapter does. The plug-ins are in [`integrations/`](integrations/).
+describes what an adapter does. The plug-ins are in [`integrations/`](integrations/), and Codex's in
+[`src/codex-plugin/`](src/codex-plugin/).
 
 ```bash
 python3 -m pytest -q                        # run the tests
