@@ -399,8 +399,8 @@ def test_the_link_stands_out_and_what_only_explains_is_gray(monkeypatch):
 
 
 def test_without_color_the_bars_are_characters_that_read_alone():
-    """Plain text (NO_COLOR, a pipe, Codex, Pi's panel): solid bars, and a hatch for "other", on rows that name
-    their part."""
+    """Plain text (NO_COLOR, a pipe, Codex outside its terminal app): solid bars, and a hatch for "other", on rows
+    that name their part."""
     table = overview.render(SUMMARY, []).split("\n\n")[2].splitlines()
     bars = {line[2:25].strip(): line[25:45].strip() for line in table if line[2] != " " and "$" in line}
     assert list(bars) == ["Prefix", "User prompts", "Accumulated context", "Other", "Output (50% reasoning)"]

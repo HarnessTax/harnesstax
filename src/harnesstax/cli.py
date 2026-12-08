@@ -40,6 +40,10 @@ HELP_WIDTH = 80  # the widest line of --help, however wide the terminal
 # left to its ht skill, so that Codex answers it in its reply, which shows wherever the session is followed.
 COMMAND = re.compile(r"^\s*/?(harnesstax:)?(ht|harnesstax)(\s+all)?\s*$")
 
+# What Codex's terminal app shows under a report it shows in color: the report comes as the hook's message, and a
+# block needs a reason as well, which Codex shows as plain text (see _answer_prompt).
+ANSWERED = "HarnessTax answered this prompt without a model call."
+
 # What Claude reads above the report when /ht answers through it (see _hook).
 FOR_CLAUDE = ("The user asked for this HarnessTax report with /ht. Show it to them exactly as printed, in a code block, "
               "with no commentary.")
@@ -498,20 +502,24 @@ def _answer_prompt(event: str, prompt: str, path: Path) -> int:
     command = COMMAND.match(prompt)
     if not command:
         return 0
+    claude = event == "UserPromptExpansion"  # else Codex
     # Remote Control shows a hook's answer only in the terminal, not on the phone or in the browser. There, the
     # report goes to Claude instead, which shows it in its reply, at the cost of one model call.
-    remote = event == "UserPromptExpansion" and _seen_remotely()
-    theme = _theme() if event == "UserPromptExpansion" and not remote else None  # Codex shows the text as it is
+    remote = claude and _seen_remotely()
+    if claude:
+        theme = None if remote else _theme()
+    else:  # Codex: colors in its terminal app, which shows them in a hook's message; elsewhere, plain text
+        theme = _theme(claude_code_report=False) if path.is_file() and codex.shows_colors(path) else None
     if command.group(3):  # /ht all: every session
         sums, notes, page = everything()
         link = _link() if page and remote != "cloud" else None
-        again = "/ht all" if event == "UserPromptExpansion" else "ht all"
+        again = "/ht all" if claude else "ht all"
         where = serve.describe(page, link and link.url, link and link.was, again, remote) if page else None
-        text = overview.render(sums, notes, where, theme, body=True)
+        text = overview.render(sums, notes, where, theme, body=claude)
     elif path.is_file():
         result = report(path, path_harness(path))
         save(result)
-        text = render(result, theme, body=True)
+        text = render(result, theme, body=claude)
     else:  # the first prompt of a session, before its log exists
         text = NO_CALLS
     if remote:
@@ -520,8 +528,10 @@ def _answer_prompt(event: str, prompt: str, path: Path) -> int:
         return 0
     # Block the prompt, so that the model never sees it, and show the report as the reason.
     out = {"decision": "block", "reason": text}
-    if event == "UserPromptExpansion":
+    if claude:
         out["hookSpecificOutput"] = {"hookEventName": event, "suppressOriginalPrompt": True}
+    elif theme and "\x1b[" in text:  # Codex's terminal app shows a reason as plain text, a message in its colors
+        out = {"decision": "block", "reason": ANSWERED, "systemMessage": text}
     print(json.dumps(out))
     return 0
 

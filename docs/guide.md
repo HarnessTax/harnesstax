@@ -67,6 +67,8 @@ and Pi keeps one in its footer. When you quit Claude Code or Pi, the full report
   plug-in's hooks only once you trust them, and asks again after each update of the plug-in.
 - Codex rejects slash commands it does not know before any plug-in sees them, so type `ht` on its own. The plug-in
   answers it at once, without a model call.
+- From Codex 0.162 on, the report has the same colors in a terminal as in Claude Code. It stays plain text in
+  Codex's other apps and while Codex's remote control is on.
 - `$ht` (press Enter to pick "ht (harnesstax)" from Codex's skill list) asks Codex to run the report instead. That
   costs model calls like any request, and the answer shows wherever you follow the session, such as the ChatGPT app.
 - `$ht all` asks to run outside Codex's sandbox, which cannot write HarnessTax's files: approve it, or type `ht all`.

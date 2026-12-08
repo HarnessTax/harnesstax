@@ -157,7 +157,8 @@ def test_ht_in_the_terminal_answers_at_once(monkeypatch, capsys, tmp_path):
 @pytest.mark.parametrize("event", ["UserPromptExpansion", "UserPromptSubmit"])
 def test_claude_code_gets_the_bars_in_color_and_codex_in_plain_blocks(monkeypatch, capsys, tmp_path, event):
     """Claude Code shows a hook's colors: /ht draws each bar in its group's color, under the bar of the whole cost.
-    Codex shows a hook's text as it is, where escape codes would print as they are: its bars are plain blocks."""
+    Codex shows a hook's reason as it is, where escape codes would print as they are: for a log its terminal app did
+    not write (here, none of Codex's), the bars are plain blocks."""
     for key in ("CLAUDE_CODE_BRIDGE_SESSION_ID", "CLAUDE_CODE_REMOTE", "NO_COLOR", "COLORFGBG", "COLORTERM"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "no-settings"))  # no theme set: "unknown"
@@ -169,6 +170,80 @@ def test_claude_code_gets_the_bars_in_color_and_codex_in_plain_blocks(monkeypatc
     else:
         prefix = foreground(PALETTES["unknown"]["prefix"])
         assert set(re.sub(r"\x1b\[[0-9;]*m", "", table[0])) == {FULL} and f"{prefix}{FULL}" in table[2]
+
+
+def _codex_log(path, originator="codex-tui", release="0.173.0"):
+    """A Codex rollout of one call, started by `originator` (the terminal app, the editor extension...) in `release`."""
+    from make_logs import codex_row, codex_text, codex_usage, token_count, write
+    usage = codex_usage(18000, out=200)
+    return write(path, [
+        codex_row("session_meta", {"id": "abc", "cwd": "/w", "originator": originator, "cli_version": release}),
+        codex_row("turn_context", {"model": "gpt-5.6-sol"}),
+        codex_row("response_item", codex_text("user", "list the files")),
+        codex_row("response_item", codex_text("assistant", "a.py")),
+        token_count(usage, usage),
+    ])
+
+
+@pytest.mark.parametrize("originator, release, no_color, colored", [
+    ("codex-tui", "0.173.0", "", True), ("codex-tui", "0.162.0-alpha.1", "", True),
+    ("codex-tui", "0.161.0", "", False),  # before its terminal app showed a hook's message in color
+    ("codex-tui", "0.173.0", "1", False),
+    ("codex_vscode", "0.173.0", "", False), ("Codex Desktop", "0.173.0", "", False),
+    ("codex_exec", "0.173.0", "", False), ("", "", "", False)])
+def test_codex_gets_colors_only_in_its_terminal_app(monkeypatch, capsys, tmp_path, originator, release, no_color,
+                                                   colored):
+    """Codex's terminal app shows a hook's message (systemMessage) in its colors, and a reason as plain text; its
+    other apps may show escape codes as text. In the terminal app, ht blocks the prompt with a short reason and gives
+    the report as the message, in the colors of `harnesstax` in a terminal; elsewhere, the reason is the report."""
+    for key in ("COLORFGBG", "COLORTERM", "HARNESSTAX_COLOR"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("NO_COLOR", no_color)
+    monkeypatch.setenv("HARNESSTAX_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
+    log = _codex_log(tmp_path / "rollout-2026-01-01T00-00-00-abc.jsonl", originator, release)
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(
+        {"hook_event_name": "UserPromptSubmit", "prompt": "ht", "transcript_path": str(log)})))
+    assert cli.main(["hook"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["decision"] == "block" and "\x1b" not in out["reason"]
+    if colored:
+        message = out["systemMessage"]
+        assert out["reason"] == cli.ANSWERED and uncolored(message).startswith("HarnessTax · Codex session")
+        assert f"{foreground(PALETTES['unknown']['prefix'])}{FULL}" in message
+        assert f"{BOLD}Where the cost goes{END}" in message  # the text keeps the terminal's color: bold, no more
+    else:
+        assert "systemMessage" not in out and out["reason"].startswith("HarnessTax · Codex session")
+
+
+@pytest.mark.parametrize("settings, colored", [
+    ({"remoteControlEnabled": True}, False), ({"remoteControlEnabled": False}, True), ({}, True), ("not json", True)])
+def test_codex_gets_no_colors_while_a_phone_may_follow_the_session(monkeypatch, capsys, tmp_path, settings, colored):
+    """While Codex's remote control is on, the ChatGPT app may follow the session, and could show escape codes as
+    text: the report stays plain. The server's settings say whether it is on."""
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("HARNESSTAX_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
+    file = tmp_path / "codex" / "app-server-daemon" / "settings.json"
+    file.parent.mkdir(parents=True)
+    file.write_text(settings if isinstance(settings, str) else json.dumps(settings))
+    log = _codex_log(tmp_path / "rollout-2026-01-01T00-00-00-abc.jsonl")
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(
+        {"hook_event_name": "UserPromptSubmit", "prompt": "ht", "transcript_path": str(log)})))
+    assert cli.main(["hook"]) == 0
+    assert ("systemMessage" in json.loads(capsys.readouterr().out)) == colored
+
+
+def test_codex_answers_before_the_first_call_in_plain_text(monkeypatch, capsys, tmp_path):
+    # With nothing in color to show, the terminal app gets the reason alone, as the other apps do.
+    log = tmp_path / "rollout-2026-01-01T00-00-00-abc.jsonl"
+    log.write_text(json.dumps({"type": "session_meta", "payload": {"id": "abc", "cwd": "/w", "originator": "codex-tui",
+                                                                   "cli_version": "0.173.0"}}) + "\n")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(
+        {"hook_event_name": "UserPromptSubmit", "prompt": "ht", "transcript_path": str(log)})))
+    assert cli.main(["hook"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"decision": "block", "reason": cli.NO_CALLS}
 
 
 @pytest.mark.parametrize("prompt", ["$ht", "$harnesstax:ht", "$ht all"])

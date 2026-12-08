@@ -36,6 +36,8 @@ TURN_EVENTS = STARTS | {"task_complete", "turn_complete", "turn_aborted"}  # a c
 USAGE_KEYS = ("input_tokens", "cached_input_tokens", "cache_write_input_tokens", "output_tokens",
               "reasoning_output_tokens")
 RECENT = 200  # how many of the latest rollouts `logs.latest` looks through
+TERMINAL_APP = "codex-tui"  # the originator Codex's terminal app writes in a rollout
+COLORED_MESSAGES = (0, 162)  # the first release whose terminal app shows a hook's message in its colors
 NAMES = {  # plain names for the kinds of text Codex adds
     "environment_context": "environment",
     "permissions instructions": "permissions",
@@ -139,6 +141,26 @@ def _meta(path: Path) -> dict:
         return json.loads(line).get("payload") or {}
     except ValueError:
         return {}
+
+
+def shows_colors(path: Path) -> bool:
+    """Whether the session runs in Codex's terminal app, from the release on that shows the colors of a hook's
+    message (systemMessage), with no phone that may follow it. Its rollout's first record says which app started it,
+    and in which release. Codex's editor extension and desktop app write other names there, and may show the escape
+    codes as text, as may the ChatGPT app, which follows the sessions of this host while remote control is on."""
+    meta = _meta(Path(path))
+    release = tuple(int(n) for n in re.findall(r"\d+", str(meta.get("cli_version") or ""))[:2])
+    return meta.get("originator") == TERMINAL_APP and release >= COLORED_MESSAGES and not _remote_control()
+
+
+def _remote_control() -> bool:
+    """Whether Codex's server on this host lets the ChatGPT app follow its sessions (`codex remote-control`), as its
+    settings say."""
+    settings = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")) / "app-server-daemon" / "settings.json"
+    try:
+        return json.loads(settings.read_text()).get("remoteControlEnabled") is True
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 def subagent_logs(path: Path) -> list[Path]:
