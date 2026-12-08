@@ -19,6 +19,16 @@ def home() -> Path:
     return Path(os.environ.get("HARNESSTAX_HOME", Path.home() / ".harnesstax"))
 
 
+def private_home() -> Path:
+    """The folder `home`, made if need be, which only you may open: the files HarnessTax keeps there name your
+    commands, folders and costs. Every writer of a file there calls this first, so that a folder an older version or
+    a loose umask left open to others is closed again."""
+    folder = home()
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    folder.chmod(0o700)
+    return folder
+
+
 @cache
 def table() -> dict[str, dict]:
     """The bundled price table, updated by ~/.harnesstax/prices.json if it exists. An entry there may give only

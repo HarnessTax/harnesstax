@@ -217,7 +217,8 @@ def reports_dir() -> Path:
 def save(result: dict) -> Path:
     """Save a report as text and as JSON, with its summary and the time it was saved; return the text file."""
     folder = reports_dir()
-    folder.mkdir(parents=True, exist_ok=True)
+    prices.private_home()
+    folder.mkdir(exist_ok=True)
     stem = folder / f"{result['harness'].lower().replace(' ', '-')}-{result['session']}"
     _write(stem.with_suffix(".txt"), render(result) + "\n")
     _write(stem.with_suffix(".json"), json.dumps({**result, "summary": summary(result), "saved": time.time()},
@@ -450,7 +451,8 @@ def _statusline(data: dict) -> int:
     if stale and not _refreshing(lock):
         took = previous.get("took", 1.0) if previous else 1.0  # seconds the last refresh took
         if previous is None or time.time() - previous["saved"] > max(REFRESH_EVERY, REFRESH_FACTOR * took):
-            reports_dir().mkdir(parents=True, exist_ok=True)
+            prices.private_home()
+            reports_dir().mkdir(exist_ok=True)
             lock.touch()
             _background(["report", str(path), "--harness", "claude-code", "--save"], cleanup=lock)
     print(f"HarnessTax {previous['summary']}" if previous else "HarnessTax: measuring…")

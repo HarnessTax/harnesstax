@@ -270,6 +270,14 @@ def test_the_extension_records_the_prompt_of_each_providers_requests(tmp_path, m
         assert [it.name for it in prefix[:-1]] == NAMES and prefix[-1].chars == len(SYSTEM), name
 
 
+def test_only_you_may_read_what_the_extension_records(tmp_path, node):
+    """The record holds your system prompt and tools: the extension makes its folders for you alone."""
+    home = tmp_path / "home"
+    code, _ = node([{"session": "s", "payload": PAYLOADS["anthropic"]}], {"HARNESSTAX_HOME": str(home)})
+    assert code == 0 and (home / "pi" / "s.jsonl").exists()
+    assert [folder.stat().st_mode & 0o777 for folder in (home, home / "pi")] == [0o700, 0o700]
+
+
 def test_the_extension_runs_this_repository_from_the_users_project(tmp_path, node):
     """/ht runs the repository's code through its launcher, in Pi's working directory: the user's project, whose own
     json.py must not take the place of Python's."""

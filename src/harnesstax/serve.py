@@ -35,7 +35,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, NamedTuple
 
-from .prices import home
+from .prices import home, private_home
 
 try:
     import fcntl
@@ -160,8 +160,7 @@ def _alone():
     if fcntl is None:
         yield True
         return
-    path = home() / "server.lock"
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path = private_home() / "server.lock"
     with open(path, "a") as f:
         deadline = time.monotonic() + LOCK_WAIT
         while True:
@@ -350,7 +349,7 @@ def _load() -> dict:
 def _save(state: dict) -> None:
     """Save the state where only you can read it, in one step."""
     path = _path()
-    path.parent.mkdir(parents=True, exist_ok=True)
+    private_home()
     part = path.with_name(f"{path.name}.{os.getpid()}.part")
     with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         json.dump(state, f)

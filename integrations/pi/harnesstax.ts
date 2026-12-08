@@ -225,7 +225,7 @@ export default function (pi: ExtensionAPI) {
     if (key === recorded) return;
     recorded = key;
     const dir = join(HOME, "pi");
-    mkdirSync(dir, { recursive: true });
+    mkdirSync(dir, { recursive: true, mode: 0o700 }); // only you may read what it records: your prompts and tools
     const line = JSON.stringify({ time: new Date().toISOString(), system, tools });
     appendFileSync(join(dir, `${session}.jsonl`), line + "\n");
   });

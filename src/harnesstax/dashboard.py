@@ -24,6 +24,7 @@ import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from . import prices
 from .analysis import local_day
 from .formatting import dollars, percent, plural, shorten
 from .overview import PARTS_SHOWN, date_range
@@ -48,7 +49,10 @@ DEFINITIONS = [("Prefix", "sent again with every call."),  # what each holds is 
 def write(summary: dict, reports: list[dict], path: Path, notes: list[str], where: str = "on this host") -> Path:
     """Write the dashboard to `path`, and return it. The page is written beside it first and then takes its place
     in one step, so that a browser reloading the link never gets half a page; only you can read it."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.parent == prices.home():  # where the link shows it
+        prices.private_home()
+    else:  # a file of your choosing (--out), in a folder of yours
+        path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(f".{path.name}.{os.getpid()}.part")
     # (errors="replace": a "?" for what is no character, such as a byte of a file name that is not UTF-8)
     with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8",

@@ -68,7 +68,8 @@ def collect(found: list[tuple[str, Path]], progress=None) -> tuple[list[dict], l
         else:
             todo.append((harness, path, key, cache_file))
     if todo:
-        folder.mkdir(parents=True, exist_ok=True)
+        prices.private_home()
+        folder.mkdir(exist_ok=True)
         made = _reports([(harness, path) for harness, path, _, _ in todo])  # in the order of `todo`
         for n, ((_, path, key, cache_file), report) in enumerate(zip(todo, made), 1):
             if progress:

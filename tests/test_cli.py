@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from harnesstax import cli, logs, overview, prices, serve
+from harnesstax import cli, dashboard, logs, overview, prices, serve
 from harnesstax.analysis import analyze
 from harnesstax.formatting import BOLD, END, PALETTES, foreground
 from harnesstax.report import render
@@ -478,6 +478,33 @@ def test_a_log_whose_name_is_not_utf8_is_read_and_its_report_saved(computer, cap
     assert capsys.readouterr().out.startswith("HarnessTax · Claude Code session caf\ufffd · ")
     saved = sorted(f.name for f in cli.reports_dir().iterdir())
     assert saved == [f"claude-code-{log.stem}.json", f"claude-code-{log.stem}.txt"]  # and nothing half written
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="no modes")
+def test_only_you_may_open_the_folder_harnesstax_writes_to(computer):
+    """Its files name your commands, folders and costs. The folder is made for you alone whatever the umask, and each
+    writer closes it again if it was left open (by an older version, say); a folder given with --out is yours."""
+    umask = os.umask(0o022)
+    try:
+        assert cli.main(["all", _logs(computer), "--no-link"]) == 0  # makes the folder
+        home = prices.home()
+        assert home.stat().st_mode & 0o777 == 0o700
+        reports, _ = overview.collect(logs.everywhere([computer / "logs"]))
+        sums = overview.summarize(reports)
+        writers = {
+            "cache": lambda: overview.collect([("claude-code", _cc_log(computer / "logs" / "s2.jsonl"))]),  # a new log
+            "report": lambda: cli.save(reports[0]),
+            "dashboard": lambda: dashboard.write(sums, reports, serve.page(), []),
+            "server": lambda: serve._save({"port": 1}),
+        }
+        for name, write in writers.items():
+            home.chmod(0o755)
+            write()
+            assert home.stat().st_mode & 0o777 == 0o700, name
+        dashboard.write(sums, reports, computer / "elsewhere" / "d.html", [])
+        assert (computer / "elsewhere").stat().st_mode & 0o777 == 0o755
+    finally:
+        os.umask(umask)
 
 
 def test_a_report_that_cannot_be_saved_leaves_nothing_behind(tmp_path, monkeypatch):
