@@ -1,4 +1,4 @@
-"""The dashboard: one HTML page over every session on this computer.
+"""The dashboard: one HTML page over every session on this host.
 
 The page stands alone (no network, no libraries): the charts are drawn here, and a few lines of JavaScript show what a
 mark stands for on hover and keyboard focus, switch a section between harnesses, and sort and page the sessions. Each
@@ -45,7 +45,7 @@ DEFINITIONS = [("Prefix", "sent again with every call."),  # what each holds is 
                ("Other", "compaction requests, input not in the log.")]
 
 
-def write(summary: dict, reports: list[dict], path: Path, notes: list[str], where: str = "on this computer") -> Path:
+def write(summary: dict, reports: list[dict], path: Path, notes: list[str], where: str = "on this host") -> Path:
     """Write the dashboard to `path`, and return it. The page is written beside it first and then takes its place
     in one step, so that a browser reloading the link never gets half a page; only you can read it."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -56,8 +56,8 @@ def write(summary: dict, reports: list[dict], path: Path, notes: list[str], wher
     return path
 
 
-def page(summary: dict, reports: list[dict], notes: list[str], where: str = "on this computer") -> str:
-    """The dashboard of the sessions found `where` ("on this computer", or in the folders given): the total, then a
+def page(summary: dict, reports: list[dict], notes: list[str], where: str = "on this host") -> str:
+    """The dashboard of the sessions found `where` ("on this host", or in the folders given): the total, then a
     section each for where the cost goes, the cost by week, the sessions, the tools and the subagents. A menu at the
     head of a section shows it for all harnesses or one; tools and subagents belong to a harness, so their menus list
     only the harnesses."""

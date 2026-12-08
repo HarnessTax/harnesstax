@@ -204,7 +204,7 @@ ELSEWHERE = _html("This HarnessTax server shows its dashboard only at an address
                   "Run <code>harnesstax all</code> (or <code>/ht all</code> in your agent) and open the link it "
                   "prints.")
 NOT_YOURS = _html("This HarnessTax server shows its dashboard only to the user who started it, not to another user "
-                  "of this computer.",
+                  "of this host.",
                   "Run <code>harnesstax all</code> (or <code>/ht all</code> in your agent) for a link of your own.")
 GONE = _html("This HarnessTax server has no dashboard to show: its file is gone.",
              "Run <code>harnesstax all</code> (or <code>/ht all</code> in your agent) to write it again.")

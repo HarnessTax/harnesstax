@@ -1,4 +1,4 @@
-"""Every session on this computer: each harness's sessions read, summed and summarized.
+"""Every session on this host: each harness's sessions read, summed and summarized.
 
 `harnesstax all` prints this overview and writes the dashboard (dashboard.py). Reading a session is the slow part,
 so each session's report is kept in ~/.harnesstax/cache and made again only when its log changes.

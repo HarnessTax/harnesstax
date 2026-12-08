@@ -417,7 +417,7 @@ def test_open_with_no_browser_says_where_the_link_is(computer, capsys, monkeypat
     monkeypatch.setattr(cli.webbrowser, "open", lambda url: pytest.fail("no browser can start without a display"))
     monkeypatch.setattr(cli, "_link", lambda: serve.Link("http://localhost:4829/secret/"))
     assert cli.main(["all", _logs(computer), "--open"]) == 0
-    assert capsys.readouterr().out.splitlines()[-1] == ("No browser could start on this computer. Open the link above "
+    assert capsys.readouterr().out.splitlines()[-1] == ("No browser could start on this host. Open the link above "
                                                         "in your own browser.")
     opened = []
     monkeypatch.setenv("DISPLAY", ":0")

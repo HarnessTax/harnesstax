@@ -233,14 +233,14 @@ def _write(path: Path, text: str) -> None:
 
 def _all_parser() -> argparse.ArgumentParser:
     """The arguments of `harnesstax all`."""
-    p = _parser("harnesstax all", "Every session on this computer: an overview, and a dashboard at a link.")
+    p = _parser("harnesstax all", "Every session on this host: an overview, and a dashboard at a link.")
     p.add_argument("folders", nargs="*", type=Path, metavar="FOLDER", help="read the session logs in these folders "
                    "instead of where the harnesses keep them")
     p.add_argument("--out", type=Path, metavar="FILE", help=f"write the dashboard to FILE, with no link to it (by "
                    f"default: {serve.page()})")
     p.add_argument("--open", action="store_true", help="open the dashboard in a browser")
     p.add_argument("--no-link", action="store_true", help="only write the dashboard's file, with no server on this "
-                   "computer to give it a link")
+                   "host to give it a link")
     return p
 
 
@@ -270,7 +270,7 @@ def _all(argv: list[str]) -> int:
     print(overview.render(sums, notes, lines, theme=theme if sys.stdout.isatty() else None))
     if args.open and not _open(url or path.resolve().as_uri()):
         where = "the link above in your own browser" if url else "the file above in a browser"
-        print(f"No browser could start on this computer. Open {where}.")
+        print(f"No browser could start on this host. Open {where}.")
     return 0
 
 
@@ -381,7 +381,7 @@ def _live(stream) -> int:
 def _where(folders: list[Path] | None) -> str:
     """Where the sessions were found, for the dashboard's title."""
     if not folders:
-        return "on this computer"
+        return "on this host"
     return f"in {folders[0]}" if len(folders) == 1 else f"in {len(folders)} folders"
 
 

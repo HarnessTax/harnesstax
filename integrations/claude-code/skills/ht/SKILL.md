@@ -1,6 +1,6 @@
 ---
 name: ht
-description: HarnessTax report of this session - where its tokens and cost go (prefix, accumulated context, tool definitions never called, subagents); with "all", every session on this computer and a dashboard. Use when the user asks what this session, or all their sessions, cost or where the tokens went.
+description: HarnessTax report of this session - where its tokens and cost go (prefix, accumulated context, tool definitions never called, subagents); with "all", every session on this host and a dashboard. Use when the user asks what this session, or all their sessions, cost or where the tokens went.
 ---
 If the HarnessTax plug-in has already put the report in this conversation (it does when the user types /ht while
 Remote Control is connected), show that report. Otherwise run

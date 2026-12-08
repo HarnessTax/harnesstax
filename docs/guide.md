@@ -33,10 +33,10 @@ the logs that changed. To read logs kept elsewhere instead, pass their folders: 
 
 At the end, `harnesstax all` gives two ways to open the dashboard: a link (`http://localhost:4829/`) and the file.
 
-- The link answers only on your computer, only to requests for localhost, and on Linux only to your own user.
+- The link answers only on your host, only to requests for localhost, and on Linux only to your own user.
 - It stops an hour after your last visit; the next `harnesstax all` brings it back.
 - It uses port 4829 when that is free, and says so when the port changes.
-- On a computer you reach over SSH, it also prints the command to run on your own computer first, such as
+- On a host you reach over SSH, it also prints the command to run on your own computer first, such as
   `ssh -N -o ExitOnForwardFailure=yes -L 4829:localhost:4829 you@host`.
 - `--no-link` leaves the link out, and `--out FILE` writes the dashboard to that file, with no link.
 
@@ -78,7 +78,7 @@ and Pi keeps one in its footer. When you quit, the full report prints in your te
 ### From your phone
 
 With [Remote Control](https://code.claude.com/docs/en/remote-control), the Claude app on your phone drives Claude Code
-on your computer, and the ChatGPT app can do the same for Codex. Your agent can install and run HarnessTax for you:
+on your host, and the ChatGPT app can do the same for Codex. Your agent can install and run HarnessTax for you:
 send it one of these messages.
 
 To try it without installing anything:
@@ -98,8 +98,8 @@ Then send `/reload-plugins`, and `/ht`. Your phone shows Claude's replies but no
 Remote Control is on, `/ht` answers through Claude: the report comes as Claude's reply, for the cost of one model call.
 In Codex, install the plug-in as above and send `$ht`.
 
-The dashboard stays on your computer, and so does the report printed when you quit. A phone can open neither its link
-nor its file, so `/ht all` says which computer they open on. Claude Code on the web runs in the cloud, where HarnessTax
+The dashboard stays on your host, and so does the report printed when you quit. A phone can open neither its link
+nor its file, so `/ht all` says which host they open on. Claude Code on the web runs in the cloud, where HarnessTax
 sees only the sessions of that cloud machine and no browser can reach the dashboard.
 
 ## Supported agents
@@ -117,7 +117,7 @@ command, whichever is there, and says how many it could not read. More agents ar
 
 ### Does `/ht` cost tokens?
 
-Not in your terminal: there the plug-in answers `/ht` (`ht` in Codex) on your computer, before the prompt reaches
+Not in your terminal: there the plug-in answers `/ht` (`ht` in Codex) on your host, before the prompt reaches
 the model. Three ways of asking go through the model and cost what any turn costs: `/ht` while Claude Code's Remote
 Control is on (so that your phone can show the answer), `$ht` in Codex, and asking in your own words, such as "what did
 this session cost?".
@@ -131,7 +131,7 @@ so they are not your bill. They still show where your usage goes, on one scale f
 
 No. HarnessTax reads your agents' logs and writes only to `~/.harnesstax`. It makes no network calls and has no
 telemetry. The dashboard is a single HTML file that loads nothing from the internet, and its link answers only on your
-own computer (127.0.0.1), only to requests for localhost, and on Linux only to your own user. On a Mac or Windows
+host (127.0.0.1), only to requests for localhost, and on Linux only to your own user. On a Mac or Windows
 computer that other people use at the same time, `--no-link` keeps the dashboard to its file. When you use your agent
 from a phone, what reaches the phone travels through your agent's own connection, not through HarnessTax.
 

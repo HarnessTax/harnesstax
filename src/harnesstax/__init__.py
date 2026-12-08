@@ -7,7 +7,7 @@ How a report is made, module by module:
   analysis.py   turn the split into the session's report, as plain data
   report.py     write the report as text: `harnesstax`, and /ht in an agent
   overview.py   read every session and add their reports up: `harnesstax all`
-  dashboard.py  the same sums as one HTML page, which serve.py shows at a link on this computer
+  dashboard.py  the same sums as one HTML page, which serve.py shows at a link on this host
   formatting.py how the text writes numbers, wraps its lines and colors them
   logs.py       where each harness keeps its logs; prices.py what each model costs
   cli.py        the commands, and the hooks the plug-ins run
