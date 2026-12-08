@@ -2,8 +2,6 @@
 
 [Paper](https://arxiv.org/abs/2612.05657) · [Dataset](https://huggingface.co/datasets/melissapan/harnesstax) · [Website](https://harnesstax.github.io/) · [The HarnessTax tool](../README.md)
 
-<!-- TODO(release): the dataset is not public yet (its page asks for a login); check the Dataset link, its badge and
-fetch.py once it is. -->
 [![arXiv](https://img.shields.io/badge/arXiv-2612.05657-b31b1b)](https://arxiv.org/abs/2612.05657)
 [![Dataset](https://img.shields.io/badge/Dataset-melissapan%2Fharnesstax-ffc107?logo=huggingface&logoColor=white)](https://huggingface.co/datasets/melissapan/harnesstax)
 
