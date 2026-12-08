@@ -68,9 +68,9 @@ model call.
 
 For more details:
 
-- [Every command, each plug-in and common questions](docs/guide.md)
-- [How HarnessTax splits a session's cost](docs/method.md)
-- [Rebuilding the figures and tables of the paper](paper/README.md)
+- [Full guide](docs/guide.md)
+- [Cost-splitting method](docs/method.md)
+- [Reproducing the paper](paper/README.md)
 
 ## Contributing
 
