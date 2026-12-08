@@ -1,4 +1,4 @@
-"""The dashboard's link: a server on this computer only, at http://localhost:PORT/, that sends the newest dashboard,
+"""The dashboard's link: a server on this computer only, at http://127.0.0.1:PORT/, that sends the newest dashboard,
 and only to the user who started it."""
 
 import http.client
@@ -80,7 +80,7 @@ def _get(url):
         return e.code, e.headers, e.read()
 
 
-def _ask(port, path="/", host="localhost"):
+def _ask(port, path="/", host="127.0.0.1"):
     """The status, headers and body of a GET to the server on `port`, with `host` as its Host header (None: none)."""
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
     try:
@@ -105,7 +105,7 @@ def _guarded(headers) -> bool:
 
 def test_the_link_is_the_server_itself_and_sends_the_newest_dashboard(page, servers):
     link = serve.link(servers)
-    assert link == (f"http://localhost:{serve._load()['port']}/", None)
+    assert link == (f"http://127.0.0.1:{serve._load()['port']}/", None)
     with OPEN(link.url) as response:
         assert response.read() == b"<p>first</p>" and _guarded(response.headers)
     page.write_text("<p>again</p>")
@@ -130,11 +130,21 @@ def test_every_other_address_leads_to_the_dashboard(page, servers):
 
 
 # Through an SSH tunnel, the port in the Host header is the one on your own computer, which may be another
-@pytest.mark.parametrize("host", ["localhost", "localhost:4829", "LOCALHOST:4829", "127.0.0.1", "127.0.0.1:51234",
-                                  "[::1]", "[::1]:4829"])
-def test_a_request_addressed_to_this_computer_is_answered_whatever_its_port(server, host):
+@pytest.mark.parametrize("host", ["127.0.0.1", "127.0.0.1:4829", "127.0.0.1:51234"])
+def test_a_request_addressed_to_127_0_0_1_is_answered_whatever_its_port(server, host):
     status, headers, body = _ask(server.server_port, "/", host)
     assert status == 200 and body == b"<p>first</p>" and _guarded(headers)
+
+
+# A browser tries localhost at ::1 first, where another user's server can send a page and stop: the page's next request
+# for localhost then comes here. It gets the same address at 127.0.0.1, which that page cannot read; you get there.
+@pytest.mark.parametrize("host, there", [("localhost", "http://127.0.0.1"), ("localhost:4829", "http://127.0.0.1:4829"),
+                                         ("LOCALHOST:51234", "http://127.0.0.1:51234"),
+                                         ("[::1]:4829", "http://127.0.0.1:4829")])
+def test_a_request_for_localhost_is_sent_to_the_same_address_at_127_0_0_1(server, host, there):
+    for path in ("/", f"/{OLD}/", "/favicon.ico", "/a?b=c"):
+        status, headers, body = _ask(server.server_port, path, host)
+        assert (status, headers["Location"], body) == (302, there + path, b"") and _guarded(headers), path
 
 
 # A web page that points a name of its own at 127.0.0.1 (DNS rebinding) sends that name in the Host header
@@ -144,7 +154,7 @@ def test_a_request_addressed_to_another_name_is_refused(server, host):
     for path in ("/", f"/{OLD}/", "/favicon.ico"):
         status, headers, body = _ask(server.server_port, path, host)
         assert status == 403 and _guarded(headers), (host, path)
-        assert b"only at an address that starts with http://localhost" in body and b"first" not in body
+        assert b"only at an address that starts with http://127.0.0.1." in body and b"first" not in body
 
 
 @pytest.mark.skipif(not LINUX, reason="the server knows whose each connection is on Linux only")
@@ -242,7 +252,7 @@ def test_another_program_on_the_port_is_not_taken_for_the_server(page, servers, 
         serve._save(state)
         assert not serve._answers(state)
         link = serve.link(servers)  # starts a server of its own, on another port
-        assert link and link.url != f"http://localhost:{other.server_port}/"
+        assert link and link.url != f"http://127.0.0.1:{other.server_port}/"
         assert OPEN(link.url).read() == b"<p>first</p>"
         assert "token" not in serve._load()  # the older version's secret is gone
     finally:
@@ -250,12 +260,60 @@ def test_another_program_on_the_port_is_not_taken_for_the_server(page, servers, 
         other.server_close()
 
 
+class _Marked(_Anything):  # marks its answers as this server's
+    def do_HEAD(self):
+        self.send_response(200)
+        self.send_header(serve.MARK, "1")
+        self.end_headers()
+
+
+@pytest.mark.skipif(not LINUX, reason="the kernel's table of sockets is Linux's")
+def test_another_users_program_on_the_port_is_not_taken_for_the_server_even_if_it_marks_its_answers(
+        page, servers, monkeypatch):
+    other = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Marked)
+    threading.Thread(target=other.serve_forever, daemon=True).start()
+    try:
+        state = {"port": other.server_port, "pid": 1}
+        assert serve._answers(state)  # a program of yours: nothing tells it from the server
+        uid = serve._uid
+
+        def theirs(local, remote):  # the kernel's table, as if another user ran that program
+            found = uid(local, remote)
+            return found + 1 if found is not None and local[1] == other.server_port else found
+        monkeypatch.setattr(serve, "_uid", theirs)
+        assert not serve._answers(state)
+        serve._save(state)
+        link = serve.link(servers)  # starts a server of its own, on another port
+        assert link and link.url != f"http://127.0.0.1:{other.server_port}/"
+        assert OPEN(link.url).read() == b"<p>first</p>"
+    finally:
+        other.shutdown()
+        other.server_close()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="os.getuid")
+@pytest.mark.parametrize("platform, mine, theirs, yours", [
+    ("linux", "me", "me", True),
+    ("linux", "me", "another", False),
+    ("linux", "me", None, False),  # the table shows your end of the connection, not the other
+    ("linux", None, None, True),  # it can't be read: nothing tells, as on WSL 1
+    ("darwin", None, None, True),  # no such table
+])
+def test_the_server_on_the_port_is_yours_where_the_kernel_says_so(monkeypatch, platform, mine, theirs, yours):
+    users = {"me": os.getuid(), "another": os.getuid() + 1, None: None}
+    connection = types.SimpleNamespace(getsockname=lambda: ("127.0.0.1", 50000),
+                                       getpeername=lambda: ("127.0.0.1", 4829))
+    monkeypatch.setattr(serve.sys, "platform", platform)
+    monkeypatch.setattr(serve, "_uid", lambda local, remote: users[mine if local[1] == 50000 else theirs])
+    assert serve._yours(connection) == yours
+
+
 def test_a_server_takes_4829_first_then_its_last_port_then_any(page, monkeypatch, servers):
     usual, last = _free_port(), _free_port()
     monkeypatch.setattr(serve, "PORT", usual)
     serve._save({"port": last})  # the last server's: it has stopped
     link = serve.link(servers)  # the usual port is free again: the link goes back to it, and says so
-    assert link == (f"http://localhost:{usual}/", last)
+    assert link == (f"http://127.0.0.1:{usual}/", last)
     assert serve.link(servers).was is None  # the same port as the last run's
     with socket.socket() as taken:
         taken.bind(("127.0.0.1", last))
@@ -282,8 +340,8 @@ def test_two_runs_at_once_start_one_server(page, monkeypatch, servers):
 def test_the_link_says_when_it_stops_and_when_its_port_changed(monkeypatch, tmp_path):
     monkeypatch.delenv("SSH_CONNECTION", raising=False)
     file = tmp_path / "dashboard.html"
-    assert serve.describe(file, "http://localhost:4829/", 40143, "/ht all") == [
-        "Link: http://localhost:4829/",
+    assert serve.describe(file, "http://127.0.0.1:4829/", 40143, "/ht all") == [
+        "Link: http://127.0.0.1:4829/",
         "The port changed: the last link used 40143.",
         "It stops an hour after the last visit; /ht all brings it back.",
         f"File: {file}",
@@ -294,12 +352,12 @@ def test_the_link_says_when_it_stops_and_when_its_port_changed(monkeypatch, tmp_
 @pytest.mark.parametrize("env, command", [
     ({}, None),
     ({"SSH_CONNECTION": "203.0.113.5 50000 192.0.2.10 22"},
-     "ssh -N -o ExitOnForwardFailure=yes -L 4829:localhost:4829 alice@192.0.2.10"),
+     "ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:4829:127.0.0.1:4829 alice@192.0.2.10"),
     ({"SSH_CONNECTION": "203.0.113.5 50000 192.0.2.10 2222"},
-     "ssh -N -o ExitOnForwardFailure=yes -L 4829:localhost:4829 -p 2222 alice@192.0.2.10"),
+     "ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:4829:127.0.0.1:4829 -p 2222 alice@192.0.2.10"),
     # VS Code forwards ports by itself, but not one that was listening before its window connected
     ({"SSH_CONNECTION": "203.0.113.5 50000 192.0.2.10 22", "TERM_PROGRAM": "vscode"},
-     "ssh -N -o ExitOnForwardFailure=yes -L 4829:localhost:4829 alice@192.0.2.10"),
+     "ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:4829:127.0.0.1:4829 alice@192.0.2.10"),
 ])
 def test_over_ssh_the_overview_says_how_to_reach_the_link(monkeypatch, tmp_path, env, command):
     for key in ("SSH_CONNECTION", "TERM_PROGRAM"):
@@ -308,8 +366,8 @@ def test_over_ssh_the_overview_says_how_to_reach_the_link(monkeypatch, tmp_path,
         monkeypatch.setenv(key, value)
     monkeypatch.setattr(serve.getpass, "getuser", lambda: "alice")
     file = tmp_path / "dashboard.html"
-    lines = serve.describe(file, "http://localhost:4829/")
-    assert lines[0] == "Link: http://localhost:4829/" and f"File: {file}" in lines
+    lines = serve.describe(file, "http://127.0.0.1:4829/")
+    assert lines[0] == "Link: http://127.0.0.1:4829/" and f"File: {file}" in lines
     tunnel = lines[lines.index(f"File: {file}") + 1:]
     assert tunnel == ([] if command is None else [
         "To open the link on your own computer, run this there:",
@@ -325,9 +383,9 @@ def test_with_remote_control_it_names_the_computer_and_in_the_cloud_gives_no_lin
     monkeypatch.setattr(serve.socket, "gethostname", lambda: "studio")
     file = tmp_path / "dashboard.html"
     monkeypatch.setattr(serve.getpass, "getuser", lambda: "alice")
-    lines = serve.describe(file, "http://localhost:4829/", remote="phone")
+    lines = serve.describe(file, "http://127.0.0.1:4829/", remote="phone")
     assert lines[:2] == ["These open on studio, where this session runs, not on a phone.",
-                         "Link: http://localhost:4829/"]
-    assert "  ssh -N -o ExitOnForwardFailure=yes -L 4829:localhost:4829 alice@192.0.2.10" in lines
+                         "Link: http://127.0.0.1:4829/"]
+    assert "  ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:4829:127.0.0.1:4829 alice@192.0.2.10" in lines
     assert serve.describe(file, None, remote="cloud") == [
         "This session runs in the cloud, where no browser can reach the dashboard.", f"File: {file}"]

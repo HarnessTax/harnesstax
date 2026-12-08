@@ -331,9 +331,9 @@ def test_a_session_the_extension_did_not_record_says_only_that(tmp_path, monkeyp
 
 
 # The end of an overview as `harnesstax all` prints it: where its dashboard is, on lines it never wraps.
-DASHBOARD = ["Dashboard", "  Link: http://localhost:4829/aVeryLongSecretTokenToOpenTheDashboard/",
+DASHBOARD = ["Dashboard", "  Link: http://127.0.0.1:4829/aVeryLongSecretTokenToOpenTheDashboard/",
              "  File: /home/me/dashboard.html",
-             "    ssh -N -o ExitOnForwardFailure=yes -L 4829:localhost:4829 me@10.0.0.1"]
+             "    ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:4829:127.0.0.1:4829 me@10.0.0.1"]
 # Rows of a report, as it wraps them at 64 columns.
 REPORT = ["$161.83 at API prices · 1,071 model calls · 11 subagents ·", "  2 compactions", "",
           "Where the cost goes                                cost  % cost",

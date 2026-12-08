@@ -1,25 +1,27 @@
 """The dashboard at a link, so that a terminal shows something to click.
 
-A small server sends the dashboard at http://localhost:4829/, on this computer only (127.0.0.1); any other address on
-it leads there, such as an older link with a secret in it. It runs in the background, sends the newest dashboard at
-every visit, and stops after an hour without one; the next `harnesstax all` starts it again. It takes port 4829
-whenever that is free, so that the link stays the same from run to run; else the port it had last time, else any
-free one.
+A small server sends the dashboard at http://127.0.0.1:4829/, on this computer only; any other address on it leads
+there, such as an older link with a secret in it. It runs in the background, sends the newest dashboard at every
+visit, and stops after an hour without one; the next `harnesstax all` starts it again. It takes port 4829 whenever
+that is free, so that the link stays the same from run to run; else the port it had last time, else any free one.
 
-Web pages open in a browser cannot read the dashboard: the server answers only requests addressed to this computer by
-name (localhost, 127.0.0.1 or [::1]), and a page that points a name of its own at 127.0.0.1 ("DNS rebinding") sends
-that name instead; nor may a page show the dashboard in a frame. On Linux, other people on the computer cannot read it
-either: the server answers only connections of the user it runs as, which the kernel's table of sockets names (your
-browser, or the process of the SSH server that brings in your tunnel). On macOS and Windows, anyone logged in to the
-computer at the same time could open the link.
+Web pages open in a browser cannot read the dashboard: the server answers only requests addressed to 127.0.0.1. A
+page that points a name of its own at 127.0.0.1 ("DNS rebinding") sends that name instead. Nor is the name localhost
+enough: a browser tries it at ::1 first, where another user's server can send a page, then stop, so that the page's
+next request for localhost reaches this server. A request for localhost (or [::1]) gets the same address at 127.0.0.1
+instead, which a page that came from elsewhere cannot read. Nor may a page show the dashboard in a frame. On Linux,
+other people on the computer cannot read it either: the server answers only connections of the user it runs as, which
+the kernel's table of sockets names (your browser, or the process of the SSH server that brings in your tunnel). On
+macOS and Windows, anyone logged in to the computer at the same time could open the link.
 
 One server runs at a time: it holds a lock for as long as it runs, so that two `harnesstax all` at once start one
 server, not two. It marks its answers with a header, so that a run knows the server on the port is this one, not
-another program that happens to answer there."""
+another program that happens to answer there; on Linux, the server must also run as you."""
 
 from __future__ import annotations
 
 import getpass
+import http.client
 import http.server
 import json
 import os
@@ -30,7 +32,6 @@ import struct
 import sys
 import time
 import urllib.parse
-import urllib.request
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, NamedTuple
@@ -47,8 +48,9 @@ IDLE = 3600.0  # seconds without a visit, after which the server stops
 WAIT = 2.0  # seconds to wait for a server just started to answer
 LOCK_WAIT = 1.0  # seconds a server just started waits for the lock of one that is stopping
 MARK = "X-HarnessTax"  # the header that marks the server's answers
-_LOCAL = re.compile(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?", re.IGNORECASE)  # a Host header it answers
-_DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # no proxy: it would not reach 127.0.0.1 here
+# A Host header naming this computer: 127.0.0.1, which the server answers, or another name for it, which it sends there.
+# Through an SSH tunnel, the port is the one on your own computer, which may be another.
+_HOST = re.compile(r"(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?", re.IGNORECASE)
 
 
 class Link(NamedTuple):
@@ -113,7 +115,7 @@ def _tunnel(port: int | None) -> list[str]:
         user = getpass.getuser() + "@"
     except Exception:  # no user name to be found: ssh then uses yours
         user = ""
-    command = ["ssh", "-N", "-o", "ExitOnForwardFailure=yes", "-L", f"{port}:localhost:{port}"]
+    command = ["ssh", "-N", "-o", "ExitOnForwardFailure=yes", "-L", f"127.0.0.1:{port}:127.0.0.1:{port}"]
     command += ["-p", fields[3]] if fields[3] != "22" else []
     command.append(user + fields[2])
     return ["To open the link on your own computer, run this there:",
@@ -199,7 +201,7 @@ def _html(*paragraphs: str) -> bytes:
 
 # What a request the server refuses gets, and what the dashboard's address gets when there is no dashboard, instead
 # of Python's bare "Error response" page.
-ELSEWHERE = _html("This HarnessTax server shows its dashboard only at an address that starts with http://localhost.",
+ELSEWHERE = _html("This HarnessTax server shows its dashboard only at an address that starts with http://127.0.0.1.",
                   "Run <code>harnesstax all</code> (or <code>/ht all</code> in your agent) and open the link it "
                   "prints.")
 NOT_YOURS = _html("This HarnessTax server shows its dashboard only to the user who started it, not to another user "
@@ -210,8 +212,9 @@ GONE = _html("This HarnessTax server has no dashboard to show: its file is gone.
 
 
 class _Page(http.server.BaseHTTPRequestHandler):
-    """The dashboard at /, the way there from any other address, and an empty icon; a page that says no to a
-    request addressed to another name than this computer's, or (on Linux) from another user."""
+    """The dashboard at /, the way there from any other address, and an empty icon; the way to 127.0.0.1 from
+    another name of this computer; a page that says no to a request addressed to another name, or (on Linux) from
+    another user."""
 
     def version_string(self) -> str:  # the Server header, which by default also names Python's version
         return "HarnessTax"
@@ -230,8 +233,12 @@ class _Page(http.server.BaseHTTPRequestHandler):
         if refused:
             self._send(403, refused, body)
             return
+        name, port = _HOST.fullmatch(self.headers["Host"]).groups()
         path = urllib.parse.urlsplit(self.path).path
-        if path == "/favicon.ico":  # every browser asks for it: no icon, and no error
+        if name != "127.0.0.1":  # localhost or [::1]: the same address at 127.0.0.1 (see the module's docstring)
+            target = self.path if self.path.startswith("/") else "/"
+            self._send(302, b"", body, location=f"http://127.0.0.1{port or ''}{target}")
+        elif path == "/favicon.ico":  # every browser asks for it: no icon, and no error
             self._send(204, b"", body)
         elif path != "/":  # any other address, such as an older link, which had a secret in it (/<secret>/)
             self._send(302, b"", body, location="/")
@@ -248,7 +255,7 @@ class _Page(http.server.BaseHTTPRequestHandler):
         """The page for a request the server doesn't answer: one that names another host than this computer, as a
         web page that points a name of its own at 127.0.0.1 does, or one from another user, where the server knows
         who its user is (`_owner`). None for any other request."""
-        if not _LOCAL.fullmatch(self.headers.get("Host") or ""):
+        if not _HOST.fullmatch(self.headers.get("Host") or ""):
             return ELSEWHERE
         owner = self.server.owner
         if owner is not None and _uid(self.client_address, self.server.server_address) != owner:
@@ -314,22 +321,44 @@ def _hex(host: str, port: int) -> str:
     return "".join(f"{word:08X}" for word in struct.unpack(f"={len(packed) // 4}I", packed)) + f":{port:04X}"
 
 
-def _url(state: dict, host: str = "localhost") -> str:
-    """The dashboard's address, on the port of the server `state` describes."""
-    return f"http://{host}:{state['port']}/"
+def _url(state: dict) -> str:
+    """The dashboard's address, on the port of the server `state` describes: at 127.0.0.1, which names one address
+    only, where localhost names two (see the module's docstring)."""
+    return f"http://127.0.0.1:{state['port']}/"
 
 
 def _answers(state: dict) -> bool:
-    """Whether the server `state` describes is running: it sends the dashboard at its address, marked as this
-    server's. Another program on the port may answer anything, even there; a server of an older version, whose
-    address had a secret in it, answers there that it doesn't know the address."""
+    """Whether the server `state` describes is running, and is yours: it sends the dashboard at its address, marked
+    as this server's, and (`_yours`) runs as you. Another program on the port may answer anything, even there, and
+    mark its answers too; a server of an older version, whose address had a secret in it, answers there that it
+    doesn't know the address."""
     if not state.get("port"):
         return False
+    connection = http.client.HTTPConnection("127.0.0.1", state["port"], timeout=0.5)  # straight there: no proxy
     try:
-        with _DIRECT.open(urllib.request.Request(_url(state, "127.0.0.1"), method="HEAD"), timeout=0.5) as response:
-            return response.status == 200 and response.headers.get(MARK) == "1"
-    except (OSError, ValueError):  # URLError and HTTPError are OSErrors
+        connection.connect()
+        if not _yours(connection.sock):  # before the request: once answered, the server's end names no user
+            return False
+        connection.request("HEAD", "/")
+        response = connection.getresponse()
+        return response.status == 200 and response.getheader(MARK) == "1"
+    except (OSError, ValueError, http.client.HTTPException):
         return False
+    finally:
+        connection.close()
+
+
+def _yours(connection: socket.socket) -> bool:
+    """Whether the program at the other end of a connection runs as you. On Linux, the kernel's table of sockets
+    names the user of each end; the program's end has the user of the socket it listens on. Elsewhere, and where the
+    table doesn't show even your own end, nothing tells, and the answer is yes: there, the server does not check its
+    users either (`_owner`)."""
+    if sys.platform != "linux":
+        return True
+    mine, theirs = connection.getsockname()[:2], connection.getpeername()[:2]
+    if _uid(mine, theirs) != os.getuid():
+        return True
+    return _uid(theirs, mine) == os.getuid()
 
 
 def _path() -> Path:

@@ -332,7 +332,7 @@ def test_all_with_nothing_to_read_leaves_the_dashboard_and_its_link_alone(comput
 
 def test_the_link_shows_only_the_dashboard_at_its_usual_place(computer, capsys, monkeypatch):
     asked = []
-    monkeypatch.setattr(cli, "_link", lambda: asked.append(1) or serve.Link("http://localhost:4829/secret/", 40143))
+    monkeypatch.setattr(cli, "_link", lambda: asked.append(1) or serve.Link("http://127.0.0.1:4829/secret/", 40143))
     other = computer / "other.html"
     assert cli.main(["all", _logs(computer), "--out", str(other)]) == 0
     out = capsys.readouterr().out.split(f"\nDashboard\n  {overview.MORE}\n")[1]
@@ -340,19 +340,19 @@ def test_the_link_shows_only_the_dashboard_at_its_usual_place(computer, capsys, 
     assert cli.main(["all", _logs(computer)]) == 0
     out = capsys.readouterr().out.split(f"\nDashboard\n  {overview.MORE}\n")[1]
     assert asked and out.splitlines() == [
-        "  Link: http://localhost:4829/secret/", "  The port changed: the last link used 40143.",
+        "  Link: http://127.0.0.1:4829/secret/", "  The port changed: the last link used 40143.",
         "  It stops an hour after the last visit; the same command brings it back.", f"  File: {serve.page()}"]
 
 
 def test_with_remote_control_all_keeps_the_link_and_names_the_computer_it_opens_on(computer, capsys, monkeypatch):
     # Remote Control: the person may read this on a phone, or be at their computer, where the link opens.
-    monkeypatch.setattr(cli, "_link", lambda: serve.Link("http://localhost:4829/secret/"))
+    monkeypatch.setattr(cli, "_link", lambda: serve.Link("http://127.0.0.1:4829/secret/"))
     monkeypatch.setattr(serve.socket, "gethostname", lambda: "studio")
     monkeypatch.delenv("SSH_CONNECTION", raising=False)
     monkeypatch.setenv("CLAUDE_CODE_BRIDGE_SESSION_ID", "session_x")
     assert cli.main(["all", _logs(computer)]) == 0
     assert capsys.readouterr().out.split(f"\nDashboard\n  {overview.MORE}\n")[1].splitlines() == [
-        "  These open on studio, where this session runs, not on a phone.", "  Link: http://localhost:4829/secret/",
+        "  These open on studio, where this session runs, not on a phone.", "  Link: http://127.0.0.1:4829/secret/",
         "  It stops an hour after the last visit; the same command brings it back.", f"  File: {serve.page()}"]
     _cc_log(computer / ".claude" / "projects" / "-w" / "s2.jsonl")  # /ht all reads where the harnesses keep logs
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(
@@ -360,7 +360,7 @@ def test_with_remote_control_all_keeps_the_link_and_names_the_computer_it_opens_
     assert cli.main(["hook"]) == 0
     context = json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"].splitlines()
     assert "  These open on studio, where this session runs, not on a phone." in context
-    assert "  Link: http://localhost:4829/secret/" in context
+    assert "  Link: http://127.0.0.1:4829/secret/" in context
 
 
 def test_in_the_cloud_all_says_no_browser_can_reach_the_dashboard(computer, capsys, monkeypatch):
@@ -374,7 +374,7 @@ def test_in_the_cloud_all_says_no_browser_can_reach_the_dashboard(computer, caps
 
 @pytest.mark.parametrize("event, again", [("UserPromptExpansion", "/ht all"), ("UserPromptSubmit", "ht all")])
 def test_ht_all_gives_the_link_in_plain_text_with_how_to_bring_it_back(computer, capsys, monkeypatch, event, again):
-    monkeypatch.setattr(cli, "_link", lambda: serve.Link("http://localhost:4829/secret/"))
+    monkeypatch.setattr(cli, "_link", lambda: serve.Link("http://127.0.0.1:4829/secret/"))
     monkeypatch.setenv("TMUX", "/tmp/tmux-1000/default,1,0")  # a terminal that shows links: not for a hook's text
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
     _cc_log(computer / ".claude" / "projects" / "-w" / "s1.jsonl")
@@ -385,7 +385,7 @@ def test_ht_all_gives_the_link_in_plain_text_with_how_to_bring_it_back(computer,
     text = re.sub(r"\x1b\[[0-9;]*m", "", json.loads(capsys.readouterr().out)["reason"])
     assert "\x1b" not in text
     lines = text.split(f"\nDashboard\n  {overview.MORE}\n")[1].splitlines()
-    assert lines[:2] == ["  Link: http://localhost:4829/secret/",
+    assert lines[:2] == ["  Link: http://127.0.0.1:4829/secret/",
                          f"  It stops an hour after the last visit; {again} brings it back."]
     assert all(len(line) <= 64 for line in lines if not line.startswith("  File: "))  # as Claude Code shows them
 
@@ -402,11 +402,11 @@ def test_the_link_opens_whole_only_where_the_terminal_shows_links(computer, caps
     for key, value in env.items():
         monkeypatch.setenv(key, value)
     monkeypatch.setenv("NO_COLOR", "1")
-    monkeypatch.setattr(cli, "_link", lambda: serve.Link("http://localhost:4829/secret/"))
+    monkeypatch.setattr(cli, "_link", lambda: serve.Link("http://127.0.0.1:4829/secret/"))
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
     assert cli.main(["all", _logs(computer)]) == 0
     link = next(line for line in capsys.readouterr().out.splitlines() if line.startswith("  Link: "))
-    url = "http://localhost:4829/secret/"
+    url = "http://127.0.0.1:4829/secret/"
     assert link == f"  Link: \x1b]8;;{url}\x1b\\{url}\x1b]8;;\x1b\\" if links else link == f"  Link: {url}"
 
 
@@ -415,7 +415,7 @@ def test_open_with_no_browser_says_where_the_link_is(computer, capsys, monkeypat
     for key in ("DISPLAY", "WAYLAND_DISPLAY", "BROWSER"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr(cli.webbrowser, "open", lambda url: pytest.fail("no browser can start without a display"))
-    monkeypatch.setattr(cli, "_link", lambda: serve.Link("http://localhost:4829/secret/"))
+    monkeypatch.setattr(cli, "_link", lambda: serve.Link("http://127.0.0.1:4829/secret/"))
     assert cli.main(["all", _logs(computer), "--open"]) == 0
     assert capsys.readouterr().out.splitlines()[-1] == ("No browser could start on this host. Open the link above "
                                                         "in your own browser.")
@@ -423,11 +423,11 @@ def test_open_with_no_browser_says_where_the_link_is(computer, capsys, monkeypat
     monkeypatch.setenv("DISPLAY", ":0")
     monkeypatch.setattr(cli.webbrowser, "open", lambda url: opened.append(url) or True)
     assert cli.main(["all", _logs(computer), "--open"]) == 0
-    assert opened == ["http://localhost:4829/secret/"] and "No browser" not in capsys.readouterr().out
+    assert opened == ["http://127.0.0.1:4829/secret/"] and "No browser" not in capsys.readouterr().out
 
 
 def test_pis_extension_names_its_own_command_for_bringing_the_link_back(computer, capsys, monkeypatch):
-    monkeypatch.setattr(cli, "_link", lambda: serve.Link("http://localhost:4829/secret/"))
+    monkeypatch.setattr(cli, "_link", lambda: serve.Link("http://127.0.0.1:4829/secret/"))
     monkeypatch.delenv("SSH_CONNECTION", raising=False)
     monkeypatch.delenv("CLAUDE_CODE_BRIDGE_SESSION_ID", raising=False)
     monkeypatch.setenv("HARNESSTAX_AGAIN", "/ht all")  # as integrations/pi/harnesstax.ts runs `all`

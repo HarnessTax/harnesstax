@@ -74,13 +74,13 @@ def test_sums_cover_each_harness_and_add_up(tmp_path, monkeypatch):
     assert abs(sum(a["groups"].values()) - a["total"]) < 1e-12
     assert sums["harnesses"]["Claude Code"]["subagents"]["started"] == 1
     assert a["first"].startswith("2026-01-01") and a["last"].startswith("2026-01-03")
-    where = serve.describe(path, "http://localhost:4829/secret/")
+    where = serve.describe(path, "http://127.0.0.1:4829/secret/")
     text = overview.render(sums, notes, where)
     body, end = text.split(f"\nDashboard\n  {overview.MORE}\n")
     assert "\nWhere the cost goes " in body and "In short" not in body
     assert all(len(line) <= 64 for line in body.splitlines())
     assert end.splitlines()[:len(where)] == [f"  {line}" for line in where]  # whole, never wrapped
-    assert "  Link: http://localhost:4829/secret/" in end.splitlines()
+    assert "  Link: http://127.0.0.1:4829/secret/" in end.splitlines()
     for theme in ("dark", "light", "unknown"):  # colors change no text, and add the bar of the whole cost
         lines = re.sub(r"\x1b\[[0-9;]*m", "", overview.render(sums, notes, where, theme)).split("\n")
         split = lines.index(next(line for line in lines if line.startswith("Where the cost goes"))) - 1
@@ -297,9 +297,9 @@ SUMMARY = summary({"tool_defs": 6.0, "system": 2.0, "instructions": 1.0, "user":
                    "response": 15.0, "reasoning": 8.0, "compaction": 0.4, "unlogged": 2.6, "output": 24.0},
                   reasoning=12.0, never=1.2,
                   subagents={"started": 5, "unpriced": 2, "unpriced_models": ["my-model"], "cost": 30.0, "sessions": 2})
-LINK = ["Link: http://localhost:4829/secret/", "It stops an hour after the last visit; harnesstax all brings it back.",
+LINK = ["Link: http://127.0.0.1:4829/secret/", "It stops an hour after the last visit; harnesstax all brings it back.",
         "File: /home/me/.harnesstax/dashboard.html", "To open the link on your own computer, run this there:",
-        "  ssh -N -o ExitOnForwardFailure=yes -L 4829:localhost:4829 me@10.0.0.1",
+        "  ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:4829:127.0.0.1:4829 me@10.0.0.1",
         "(If that address doesn't reach this machine from yours,", "use the name you usually ssh to.)"]
 
 
@@ -383,11 +383,11 @@ def test_the_link_stands_out_and_what_only_explains_is_gray(monkeypatch):
     muted = foreground(PALETTES["dark"]["muted"])
     end = overview.render(SUMMARY, [], LINK, "dark").split(f"{BOLD}Dashboard{END}\n")[1].splitlines()
     assert end.pop(0) == f"  {overview.MORE}"  # what the dashboard holds, so that the link is worth a click
-    assert end == [f"  {muted}Link: {END}{BOLD}http://localhost:4829/secret/{END}",
+    assert end == [f"  {muted}Link: {END}{BOLD}http://127.0.0.1:4829/secret/{END}",
                    f"  {muted}It stops an hour after the last visit; harnesstax all brings it back.{END}",
                    f"  {muted}File: {END}/home/me/.harnesstax/dashboard.html",
                    f"  {muted}To open the link on your own computer, run this there:{END}",
-                   "    ssh -N -o ExitOnForwardFailure=yes -L 4829:localhost:4829 me@10.0.0.1",
+                   "    ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:4829:127.0.0.1:4829 me@10.0.0.1",
                    f"  {muted}(If that address doesn't reach this machine from yours,{END}",
                    f"  {muted}use the name you usually ssh to.){END}"]
     alone = overview.render(SUMMARY, [], ["File: /home/me/.harnesstax/dashboard.html"], "dark")
