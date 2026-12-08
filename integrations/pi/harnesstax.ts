@@ -231,7 +231,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerCommand("ht", {
-    description: "HarnessTax: where this session's tokens go (/ht all: every session)",
+    description: "HarnessTax report of the session you are in (/ht all for every session)",
     handler: async (args, ctx) => {
       const file = ctx.sessionManager.getSessionFile();
       let text: string;

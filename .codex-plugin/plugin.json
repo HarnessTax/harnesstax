@@ -1,7 +1,7 @@
 {
   "name": "harnesstax",
   "version": "0.1.0",
-  "description": "Where your Codex tokens go: prefix, accumulated context, never-called tools, subagents. Send ht for this session's report, ht all for every session and a dashboard; a summary after each compaction, a report when you quit.",
+  "description": "See where Codex spends your tokens. Type ht for the report of the session you are in, and ht all for every session on your host and a dashboard.",
   "license": "Apache-2.0",
   "skills": "./integrations/codex/skills/",
   "hooks": "./integrations/codex/hooks.json"

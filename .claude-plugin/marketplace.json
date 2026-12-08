@@ -5,7 +5,7 @@
     {
       "name": "harnesstax",
       "source": "./",
-      "description": "See where your Claude Code tokens go, in the session you are in and across all your work."
+      "description": "See where Claude Code spends your tokens, in the session you are in and in every session on your host."
     }
   ]
 }

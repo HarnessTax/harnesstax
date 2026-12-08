@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "harnesstax"
 dynamic = ["version"]
-description = "See where Claude Code, Codex and Pi spend your tokens, in the session you are in and across all your work."
+description = "See where Claude Code, Codex and Pi spend your tokens, in the session you are in and in every session on your host."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
