@@ -169,9 +169,11 @@ class _Chain:
         """Go to the chain that ends with the entry `parent`. Return how the messages change from the previous
         call's: how many of them the call keeps, and the new ones."""
         added, uid = [], parent  # the entries from `parent` up to the first one the chain already holds
-        while (uid in self.entries and uid not in self.place
+        seen = set()  # a broken log can name an entry as its own parent, or as its child's child: stop there
+        while (uid in self.entries and uid not in self.place and uid not in seen
                and self.entries[uid].get("subtype") != "compact_boundary"):
             added.append(uid)
+            seen.add(uid)
             uid = self.entries[uid].get("parentUuid")
         same = self.place[uid] + 1 if uid in self.place else 0  # how many entries the two chains share
         for u in self.path[same:]:

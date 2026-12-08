@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import signal
 import subprocess
 
 import pytest
@@ -159,6 +160,31 @@ def test_claude_code_rewind_keeps_what_the_branch_shares(tmp_path):
     assert [(c.keep, [it.part for it in c.new]) for c in s.calls] == [
         (0, ["user"]), (1, ["response", "user"]), (2, ["user"])]
     assert s.cwd == "" and s.calls[2].new[0].chars == len("a different second question")
+
+
+@pytest.mark.skipif(not hasattr(signal, "SIGALRM"), reason="nothing to stop a walk that never ends")
+def test_a_claude_code_chain_that_loops_is_read_to_its_end(tmp_path):
+    """A broken log can name an entry as its own parent, or two entries as each other's: the walk up the chain stops
+    where an entry comes again."""
+    rows = [
+        cc_user("u-01", "u-01", "hi"),  # its own parent
+        cc_assistant("x-02", "u-01", "r1", {"type": "text", "text": "hello"}, cc_usage(fresh=500)),
+        cc_user("u-03", "u-04", "one"),  # each other's parent
+        cc_user("u-04", "u-03", "two"),
+        cc_assistant("x-05", "u-04", "r2", {"type": "text", "text": "again"}, cc_usage(fresh=600)),
+    ]
+
+    def stop(signum, frame):
+        raise TimeoutError("the walk up the chain never ended")
+    before = signal.signal(signal.SIGALRM, stop)
+    signal.alarm(10)
+    try:
+        s = claude_code.load(write(tmp_path / "s.jsonl", rows))
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, before)
+    assert [[it.chars for it in c.new] for c in s.calls] == [[2], [3, 3]]
+    assert analyze(s, split(s))["total"] > 0
 
 
 def test_an_empty_codex_rollout_has_no_subagents(tmp_path):
