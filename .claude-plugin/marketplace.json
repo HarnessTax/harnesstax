@@ -1,0 +1,11 @@
+{
+  "name": "harnesstax",
+  "owner": {"name": "HarnessTax"},
+  "plugins": [
+    {
+      "name": "harnesstax",
+      "source": "./",
+      "description": "See where your Claude Code tokens go, in the session you are in and across all your work."
+    }
+  ]
+}

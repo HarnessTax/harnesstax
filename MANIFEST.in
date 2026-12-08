@@ -1,0 +1,3 @@
+# The sdist carries what its tests need: their helpers, and the Pi extension and launcher that tests/test_pi.py runs.
+recursive-include tests *.py
+include integrations/run_harnesstax.py integrations/pi/harnesstax.ts

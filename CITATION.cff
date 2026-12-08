@@ -1,0 +1,39 @@
+cff-version: 1.2.0
+message: "If you use HarnessTax, please cite the paper."
+title: "HarnessTax"
+type: software
+license: Apache-2.0
+repository-code: "https://github.com/HarnessTax/harnesstax"
+url: "https://harnesstax.github.io/"
+authors:
+  - family-names: Pan
+    given-names: Melissa Z.
+  - family-names: Yang
+    given-names: Shuo
+  - family-names: Arabzadeh
+    given-names: Negar
+  - family-names: Chiang
+    given-names: Wei-Lin
+  - family-names: Stoica
+    given-names: Ion
+  - family-names: Zaharia
+    given-names: Matei
+preferred-citation:
+  type: article
+  title: "HarnessTax: How Much Does the Harness Matter for Coding Agents?"
+  journal: "arXiv preprint arXiv:2612.05657"
+  year: 2026
+  url: "https://arxiv.org/abs/2612.05657"
+  authors:
+    - family-names: Pan
+      given-names: Melissa Z.
+    - family-names: Yang
+      given-names: Shuo
+    - family-names: Arabzadeh
+      given-names: Negar
+    - family-names: Chiang
+      given-names: Wei-Lin
+    - family-names: Stoica
+      given-names: Ion
+    - family-names: Zaharia
+      given-names: Matei

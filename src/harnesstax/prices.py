@@ -1,0 +1,70 @@
+"""Model prices, looked up by model id."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+from functools import cache
+from pathlib import Path
+
+from .session import Price
+
+FIELDS = ("input", "cache_read", "cache_write", "cache_write_long", "output")  # in the order of `Price`
+
+
+def home() -> Path:
+    """Where harnesstax keeps its files (prices, saved reports)."""
+    return Path(os.environ.get("HARNESSTAX_HOME", Path.home() / ".harnesstax"))
+
+
+@cache
+def table() -> dict[str, dict]:
+    """The bundled price table, updated by ~/.harnesstax/prices.json if it exists. An entry there may give only
+    some of a model's prices: the others come from the bundled entry. What cannot be used is left out, with a
+    warning."""
+    models = json.loads((Path(__file__).parent / "prices.json").read_text())["models"]
+    user = home() / "prices.json"
+    if not user.exists():
+        return models
+    try:
+        data = json.loads(user.read_text())
+        extra = data.get("models") if isinstance(data, dict) else None
+        if not isinstance(extra, dict):  # missing, as in a file that lists its models at the top: as wrong as broken
+            raise ValueError('it needs "models", which maps each model id to its prices')
+    except (OSError, ValueError) as error:
+        print(f"harnesstax: {user} is left out: {error}", file=sys.stderr)
+        return models
+    for model, entry in extra.items():
+        merged = {**models.get(model, {}), **entry} if isinstance(entry, dict) else {}
+        if all(isinstance(merged.get(f), (int, float)) for f in FIELDS):
+            models[model] = merged
+        else:
+            print(f"harnesstax: the price of {model} in {user} is left out: it needs {', '.join(FIELDS)}",
+                  file=sys.stderr)
+    return models
+
+
+def normalize(model: str) -> str:
+    """Reduce a provider's model id to the bare id: 'us.anthropic.claude-opus-4-8-v1:0' -> 'claude-opus-4-8'."""
+    m = model.lower().strip()
+    m = re.sub(r"\[.*\]$", "", m)  # claude-sonnet-4-6[1m]
+    m = m.rsplit("/", 1)[-1]  # anthropic/claude-...
+    m = re.sub(r"^.*?(?=claude-)", "", m)  # us.anthropic.claude-...
+    while True:  # -v1:0, @20250514, -20251001, -2026-08-15, in any combination
+        shorter = re.sub(r"(-v\d+(:\d+)?|@\d+|-\d{8}|-\d{4}-\d{2}-\d{2})$", "", m)
+        if shorter == m:
+            return m
+        m = shorter
+
+
+def price(model: str, prompt_tokens: int = 0) -> Price | None:
+    """The price of a call to `model` with `prompt_tokens` of input, or None if the model is not in the table."""
+    entry = table().get(model) or table().get(normalize(model))
+    if entry is None:
+        return None
+    long = entry.get("long")  # the prices of a request whose input is above long["above"] tokens
+    if long and prompt_tokens > long["above"]:
+        entry = long
+    return Price(*(float(entry[f]) for f in FIELDS))

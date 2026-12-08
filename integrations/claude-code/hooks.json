@@ -1,0 +1,39 @@
+{
+  "description": "HarnessTax: answer /ht without a model call (through Claude while Remote Control is on), show a summary after each compaction, print the report after /exit.",
+  "hooks": {
+    "UserPromptExpansion": [
+      {
+        "matcher": "^(harnesstax:)?(ht|harnesstax)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/integrations/run_harnesstax.py\" hook",
+            "timeout": 600
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/integrations/run_harnesstax.py\" hook"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/integrations/run_harnesstax.py\" hook",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}

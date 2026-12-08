@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=77"]  # 77 reads `license` as an SPDX expression
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "harnesstax"
+dynamic = ["version"]
+description = "See where Claude Code, Codex and Pi spend your tokens, in the session you are in and across all your work."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["coding agents", "LLM cost", "Claude Code", "Codex", "Pi"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development",
+    "Topic :: Utilities",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+harnesstax = "harnesstax.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/HarnessTax/harnesstax"
+Paper = "https://arxiv.org/abs/2612.05657"
+Documentation = "https://github.com/HarnessTax/harnesstax/blob/main/docs/method.md"
+Issues = "https://github.com/HarnessTax/harnesstax/issues"
+
+[tool.setuptools.dynamic]
+version = {attr = "harnesstax.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+harnesstax = ["prices.json"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]  # tests import their log builders from tests/make_logs.py
+testpaths = ["tests"]

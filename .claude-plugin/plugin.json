@@ -1,0 +1,9 @@
+{
+  "name": "harnesstax",
+  "description": "Where your Claude Code tokens go: prefix, accumulated context, never-called tools, subagents. /ht for this session's report, /ht all for every session and a dashboard; a summary after each compaction, a report after /exit.",
+  "license": "Apache-2.0",
+  "skills": [
+    "./integrations/claude-code/skills/"
+  ],
+  "hooks": "./integrations/claude-code/hooks.json"
+}

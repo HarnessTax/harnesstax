@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="556" height="425" viewBox="0 0 556 425" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="13.5" xml:space="preserve">
+<title>/ht in Claude Code: the report of one session</title>
+<defs><clipPath id="window"><rect width="556" height="425" rx="10"/></clipPath><pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#262624"/><rect width="1.5" height="5" fill="#8f8c84"/></pattern></defs>
+<g clip-path="url(#window)"><rect width="556" height="425" fill="#1e1e2e"/><rect width="556" height="30" fill="#313244"/></g>
+<rect x="0.5" y="0.5" width="555" height="424" rx="9.5" fill="none" stroke="#313244"/>
+<circle cx="17.5" cy="15" r="5.5" fill="#f38ba8"/><circle cx="35.5" cy="15" r="5.5" fill="#f9e2af"/><circle cx="53.5" cy="15" r="5.5" fill="#a6e3a1"/>
+<g fill="#cdd6f4">
+<text x="18" y="58.33" fill="#a6adc8">&gt; /ht</text>
+<text x="18" y="96.72"><tspan font-weight="700">HarnessTax</tspan> <tspan fill="#a6adc8">· Claude Code session ffd18343 · claude-opus-5-5</tspan></text>
+<text x="18" y="115.92" font-weight="700">$8.32 at API prices · 129 model calls · no subagents ·</text>
+<text x="34.2" y="135.12" font-weight="700">2 compactions</text>
+<text x="18" y="173.52" font-weight="700">Where the cost goes</text>
+<text x="463.5" y="173.52" text-anchor="end" fill="#a6adc8">cost</text>
+<text x="528.3" y="173.52" text-anchor="end" fill="#a6adc8">% cost</text>
+<text x="34.2" y="192.72">Prefix</text>
+<text x="463.5" y="192.72" text-anchor="end">$0.66</text>
+<text x="528.3" y="192.72" text-anchor="end">8%</text>
+<text x="50.4" y="211.92">Tool definitions</text>
+<text x="463.5" y="211.92" text-anchor="end">$0.39</text>
+<text x="528.3" y="211.92" text-anchor="end">5%</text>
+<text x="50.4" y="231.12">System prompt</text>
+<text x="463.5" y="231.12" text-anchor="end">$0.06</text>
+<text x="528.3" y="231.12" text-anchor="end">1%</text>
+<text x="50.4" y="250.32">Instructions</text>
+<text x="463.5" y="250.32" text-anchor="end">$0.21</text>
+<text x="528.3" y="250.32" text-anchor="end">3%</text>
+<text x="34.2" y="269.53">User prompts</text>
+<text x="463.5" y="269.53" text-anchor="end">$0.03</text>
+<text x="528.3" y="269.53" text-anchor="end">&lt;1%</text>
+<text x="34.2" y="288.73">Accumulated context</text>
+<text x="463.5" y="288.73" text-anchor="end">$3.66</text>
+<text x="528.3" y="288.73" text-anchor="end">44%</text>
+<text x="50.4" y="307.93">Tool outputs</text>
+<text x="463.5" y="307.93" text-anchor="end">$1.70</text>
+<text x="528.3" y="307.93" text-anchor="end">20%</text>
+<text x="50.4" y="327.13">Earlier responses</text>
+<text x="463.5" y="327.13" text-anchor="end">$0.42</text>
+<text x="528.3" y="327.13" text-anchor="end">5%</text>
+<text x="50.4" y="346.33">Earlier reasoning</text>
+<text x="463.5" y="346.33" text-anchor="end">$1.26</text>
+<text x="528.3" y="346.33" text-anchor="end">15%</text>
+<text x="50.4" y="365.53">Compaction summaries</text>
+<text x="463.5" y="365.53" text-anchor="end">$0.28</text>
+<text x="528.3" y="365.53" text-anchor="end">3%</text>
+<text x="34.2" y="384.73">Output (74% of it reasoning)</text>
+<text x="463.5" y="384.73" text-anchor="end">$3.96</text>
+<text x="528.3" y="384.73" text-anchor="end">48%</text>
+<text x="34.2" y="403.93" fill="#a6adc8">…first request, tools, context growth, subagents</text>
+</g>
+</svg>

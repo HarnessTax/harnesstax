@@ -1,0 +1,516 @@
+"""The command line: hooks that must not fail the agent, model ids, colors and the terminal's theme."""
+
+import io
+import json
+import os
+import re
+import sys
+
+import pytest
+
+from harnesstax import cli, logs, overview, prices, serve
+from harnesstax.analysis import analyze
+from harnesstax.formatting import BOLD, END, PALETTES, foreground
+from harnesstax.report import render
+from harnesstax.session import Agent, Call, Item, Price, Session, Usage
+from harnesstax.split import split
+
+
+@pytest.mark.parametrize("model, bare", [
+    ("us.anthropic.claude-haiku-4-5-20251001-v1:0", "claude-haiku-4-5"),
+    ("anthropic.claude-sonnet-4-5-20250929-v1:0", "claude-sonnet-4-5"),
+    ("claude-sonnet-4-6[1m]", "claude-sonnet-4-6"),
+    ("claude-haiku-4-5@20251001", "claude-haiku-4-5"),
+    ("gpt-5.6-sol-2026-08-15", "gpt-5.6-sol"),
+])
+def test_normalize_strips_every_provider_suffix(model, bare):
+    assert prices.normalize(model) == bare
+
+
+@pytest.mark.parametrize("command, stdin", [("hook", ""), ("hook", "not json"), ("statusline", "{}"), ("hook", "{}"),
+                                            ("hook", "[1]")])
+def test_hooks_ignore_input_they_cannot_use(monkeypatch, capsys, command, stdin):
+    monkeypatch.setattr("sys.stdin", io.StringIO(stdin))
+    assert cli.main([command]) == 0
+    assert capsys.readouterr().out == ""
+
+
+def test_ht_hook_ignores_other_prompts(monkeypatch, capsys, tmp_path):
+    log = tmp_path / "s.jsonl"
+    log.write_text("")
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(
+        {"hook_event_name": "UserPromptSubmit", "prompt": "fix the bug", "transcript_path": str(log)})))
+    assert cli.main(["hook"]) == 0
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+@pytest.mark.parametrize("body", [False, True])
+def test_colors_change_no_text_and_mark_money_spent_for_nothing(monkeypatch, theme, body):
+    monkeypatch.delenv("COLORTERM", raising=False)
+    defs = [Item("tool_defs", 3000, "Bash"), Item("tool_defs", 9000, "NotebookEdit")]
+    call = Call("main", "m", Usage(fresh=4000, output=100), defs, 0, [Item("user", 300)],
+                price=Price(input=1.0, cache_read=0.1, cache_write=1.25, cache_write_long=2.0, output=10.0))
+    s = Session("Claude Code", "x", "abcdef12", [call], {"main": Agent("main", "main")}, [], tool_defs_logged=True)
+    s.notes.append("a note")
+    r = analyze(s, split(s))
+    plain, colored = render(r), render(r, theme, body)
+    assert re.sub(r"\x1b\[[0-9;]*m", "", colored) == plain
+    never = next(line for line in colored.splitlines() if "never called" in line)
+    assert foreground(PALETTES[theme]["waste"]) in never
+    assert (foreground(PALETTES[theme]["text"]) in colored) == body  # inside Claude Code, plain text is colored too
+
+
+@pytest.mark.parametrize("setting, colorfgbg, theme", [
+    ("light", "", "light"), ("dark-daltonized", "15;0", "dark"), ("light-ansi", "", "light"),
+    ("auto", "0;15", "light"), ("auto", "15;0", "dark"), ("auto", "", "unknown"), (None, "", "unknown"),
+])
+def test_theme_follows_claude_code_then_the_terminal(monkeypatch, tmp_path, setting, colorfgbg, theme):
+    if setting:
+        (tmp_path / "settings.json").write_text(json.dumps({"theme": setting}))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("COLORFGBG", colorfgbg)
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    assert cli._theme() == theme
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert cli._theme() is None
+
+
+def test_a_price_override_may_give_only_some_prices(monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("HARNESSTAX_HOME", str(tmp_path))
+    bundled = prices.table()["claude-opus-4-8"]
+    (tmp_path / "prices.json").write_text(json.dumps({"models": {
+        "claude-opus-4-8": {"input": 1.0},  # only one price: the others stay as bundled
+        "my-model": {"input": 1.0, "output": 2.0},  # a new model needs every price
+    }}))
+    prices.table.cache_clear()
+    try:
+        assert prices.price("claude-opus-4-8").input == 1.0
+        assert prices.price("claude-opus-4-8").output == bundled["output"]
+        assert prices.price("my-model") is None
+        assert "my-model" in capsys.readouterr().err
+        (tmp_path / "prices.json").write_text("{not json")
+        prices.table.cache_clear()
+        assert prices.price("claude-opus-4-8").input == bundled["input"]  # a broken file is left out
+    finally:
+        prices.table.cache_clear()
+
+
+def test_the_status_line_survives_a_broken_saved_report(monkeypatch, capsys, tmp_path):
+    log = tmp_path / "s.jsonl"
+    log.write_text("")
+    monkeypatch.setenv("HARNESSTAX_HOME", str(tmp_path))
+    monkeypatch.setattr(cli, "_background", lambda *a, **k: None)
+    (tmp_path / "reports").mkdir()
+    (tmp_path / "reports" / "claude-code-s.json").write_text('{"summary": "half writ')
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"transcript_path": str(log)})))
+    assert cli.main(["statusline"]) == 0
+    assert capsys.readouterr().out.strip() == "HarnessTax: measuring…"
+
+
+def test_only_claude_code_reports_follow_claude_codes_theme(monkeypatch, tmp_path):
+    (tmp_path / "settings.json").write_text(json.dumps({"theme": "light"}))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("COLORFGBG", "")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    assert cli._theme(claude_code_report=True) == "light"
+    assert cli._theme(claude_code_report=False) == "unknown"
+
+
+def _ht_hook(monkeypatch, tmp_path, event, prompt):
+    """Run the hook on a prompt in a session with one call."""
+    from make_logs import cc_assistant, cc_usage, cc_user, write
+    log = write(tmp_path / "p" / "s.jsonl", [cc_user("u01", None, "hi"),
+                                            cc_assistant("a02", "u01", "r1", {"type": "text", "text": "ok"},
+                                                         cc_usage(fresh=1000))])
+    monkeypatch.setenv("HARNESSTAX_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(
+        {"hook_event_name": event, "prompt": prompt, "transcript_path": str(log)})))
+    assert cli.main(["hook"]) == 0
+
+
+@pytest.mark.parametrize("env", [{"CLAUDE_CODE_BRIDGE_SESSION_ID": "session_x"}, {"CLAUDE_CODE_REMOTE": "true"}])
+def test_ht_answers_through_claude_when_a_phone_or_browser_may_follow_the_session(monkeypatch, capsys, tmp_path, env):
+    # Remote Control does not pass a hook's answer on to the phone or the browser, but it does pass Claude's reply: the
+    # hook gives Claude the report, in plain text, instead of blocking the prompt.
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    _ht_hook(monkeypatch, tmp_path, "UserPromptExpansion", "/ht")
+    out = json.loads(capsys.readouterr().out)
+    assert "decision" not in out
+    context = out["hookSpecificOutput"]["additionalContext"]
+    assert context.startswith(cli.FOR_CLAUDE) and "HarnessTax · Claude Code session" in context
+    assert "\x1b[" not in context
+
+
+def test_ht_in_the_terminal_answers_at_once(monkeypatch, capsys, tmp_path):
+    for key in ("CLAUDE_CODE_BRIDGE_SESSION_ID", "CLAUDE_CODE_REMOTE"):
+        monkeypatch.delenv(key, raising=False)
+    _ht_hook(monkeypatch, tmp_path, "UserPromptExpansion", "/ht")
+    out = json.loads(capsys.readouterr().out)
+    assert out["decision"] == "block"
+    assert re.sub(r"\x1b\[[0-9;]*m", "", out["reason"]).startswith("HarnessTax · Claude Code session")
+
+
+@pytest.mark.parametrize("prompt", ["$ht", "$harnesstax:ht", "$ht all"])
+def test_codex_dollar_ht_is_left_to_the_skill(monkeypatch, capsys, tmp_path, prompt):
+    # Codex answers $ht with its ht skill, in a reply that shows on every device following the session.
+    _ht_hook(monkeypatch, tmp_path, "UserPromptSubmit", prompt)
+    assert capsys.readouterr().out == ""
+
+
+# What the command line says when it cannot do what was asked, and the dashboard's link.
+
+class _Terminal(io.StringIO):
+    """Standard input from a terminal: nothing piped in."""
+
+    def isatty(self):
+        return True
+
+
+@pytest.fixture
+def computer(tmp_path, monkeypatch):
+    """A computer of its own: a home folder where the harnesses keep their logs, a project in it as the current
+    folder, no Remote Control or SSH, and no server started for the link (tests that want a link give one)."""
+    home = tmp_path / "me"
+    (home / "project").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    for key in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR",
+                "CLAUDE_CODE_BRIDGE_SESSION_ID", "CLAUDE_CODE_REMOTE", "SSH_CONNECTION"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.chdir(home / "project")
+    monkeypatch.setattr(cli, "_link", lambda: None)
+    return home
+
+
+def _cc_log(path, mtime=None):
+    """A Claude Code log of one call; written `mtime` seconds after the epoch, if given."""
+    from make_logs import cc_assistant, cc_usage, cc_user, write
+    write(path, [cc_user("u01", None, "hi"),
+                 cc_assistant("a02", "u01", "r1", {"type": "text", "text": "ok"}, cc_usage(fresh=1000))])
+    if mtime:
+        os.utime(path, (mtime, mtime))
+    return path
+
+
+def _project() -> str:
+    """The folder Claude Code keeps the current project's logs in."""
+    return re.sub(r"[^A-Za-z0-9]", "-", os.getcwd())
+
+
+@pytest.mark.parametrize("args, says", [
+    (["al"], "no command or file named al. Commands: all, last, statusline, help."),
+    (["x.jsonl"], "no such file: x.jsonl"),
+    (["last"], "no saved report yet."),
+])
+def test_a_wrong_word_or_path_is_said_in_one_line(computer, capsys, args, says):
+    assert cli.main(args) == 1
+    assert capsys.readouterr() == ("", f"harnesstax: {says}\n")
+
+
+def test_a_folder_or_a_file_that_is_no_session_log_says_so(computer, capsys):
+    assert cli.main([str(computer)]) == 1
+    assert capsys.readouterr().err == (f"harnesstax: {computer} is a folder. To read the logs in it, run: "
+                                       f"harnesstax all {computer}\n")
+    notes = computer / "notes.md"
+    notes.write_text("# Notes\n")
+    assert cli.main([str(notes)]) == 1
+    assert capsys.readouterr().err == f"harnesstax: {notes} is not a session log of Claude Code, Codex or Pi.\n"
+    log = _cc_log(computer / "s.jsonl")
+    assert cli.main([str(log), "--harness", "codex"]) == 1
+    assert capsys.readouterr().err == f"harnesstax: {log} is a Claude Code log, not a Codex one.\n"
+    # A log written before the session's first call is a session log all the same.
+    from make_logs import codex_row, write
+    rollout = write(computer / "rollout-2026-01-01T00-00-00-aaa.jsonl", [codex_row("session_meta", {"id": "aaa"})])
+    assert cli.main([str(rollout)]) == 0
+    assert capsys.readouterr() == (f"{cli.NO_CALLS}\n", "")
+
+
+def test_a_compressed_log_with_nothing_to_read_it_says_so(computer, capsys, monkeypatch):
+    from harnesstax import adapters
+    monkeypatch.setattr(adapters.shutil, "which", lambda name: None)
+    if adapters.can_read_zst():
+        pytest.skip("this Python reads .zst logs by itself")
+    log = computer / "rollout-2026-01-01T00-00-00-aaa.jsonl.zst"
+    log.write_bytes(b"\x28\xb5\x2f\xfd")
+    assert cli.main([str(log)]) == 1
+    assert capsys.readouterr().err == ("harnesstax: rollout-2026-01-01T00-00-00-aaa.jsonl.zst: reading a .zst log "
+                                       "needs Python 3.14, the zstandard package or the zstd command\n")
+
+
+def test_a_file_that_cannot_be_written_is_said_in_one_line(computer, capsys, monkeypatch):
+    def fail(argv):
+        raise PermissionError(13, "Permission denied", "/home/me/.harnesstax/cache")
+    monkeypatch.setattr(cli, "_command", fail)
+    assert cli.main(["all"]) == 1
+    assert capsys.readouterr().err == "harnesstax: Permission denied: /home/me/.harnesstax/cache\n"
+
+    def cut(argv):
+        raise BrokenPipeError(32, "Broken pipe")  # harnesstax all | head
+    monkeypatch.setattr(cli, "_command", cut)
+    assert cli.main(["all"]) == 1
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("args", [["help"], ["--help"], ["help", "all"], ["all", "--help"], ["help", "last"],
+                                  ["last", "--help"], ["help", "statusline"], ["hook", "--help"]])
+def test_help_fits_in_80_columns_and_last_has_its_own(computer, capsys, monkeypatch, args):
+    monkeypatch.setenv("COLUMNS", "200")
+    try:
+        code = cli.main(args)
+    except SystemExit as e:  # argparse's --help
+        code = e.code
+    out = capsys.readouterr().out
+    assert code == 0 and out and max(len(line) for line in out.splitlines()) <= 80
+    if "last" in args:
+        assert out.startswith("usage: harnesstax last")
+
+
+@pytest.mark.parametrize("command, says", [
+    ("statusline", 'Add to ~/.claude/settings.json:\n'
+                   '  {"statusLine": {"type": "command", "command": "harnesstax statusline"}}'),
+    ("hook", "run this to answer /ht"),
+])
+def test_statusline_and_hook_typed_in_a_terminal_say_what_they_are_for(computer, capsys, monkeypatch, command,
+                                                                       says):
+    monkeypatch.setattr("sys.stdin", _Terminal())  # nothing piped in: they would wait for it forever
+    assert cli.main([command]) == 0
+    out = capsys.readouterr().out
+    assert says in out and len(out.splitlines()) == 2
+
+
+def test_the_report_finds_the_latest_session_here_in_every_claude_folder(computer, capsys):
+    # The session in another account's folder (~/.claude-work) is the newest; CLAUDE_CONFIG_DIR names neither.
+    _cc_log(computer / ".claude" / "projects" / _project() / "0123abcd-0000-4000-8000-000000000000.jsonl", 1000)
+    _cc_log(computer / ".claude-work" / "projects" / _project() / "abcdef12-0000-4000-8000-000000000000.jsonl", 2000)
+    _cc_log(computer / ".claude" / "projects" / "-elsewhere" / "fedcba98-0000-4000-8000-000000000000.jsonl", 3000)
+    assert cli.main([]) == 0
+    assert capsys.readouterr().out.startswith("HarnessTax · Claude Code session abcdef12 ·")
+    assert cli.main(["--harness", "codex"]) == 1
+    assert capsys.readouterr().err == ("harnesstax: no Codex session started in this folder. Give a session log's "
+                                       "path, or run harnesstax all.\n")
+
+
+def test_a_session_is_found_by_the_start_of_its_id_wherever_all_reads(computer, capsys):
+    from make_logs import codex_row, write
+    _cc_log(computer / ".claude-work" / "projects" / "-p" / "abcdef12-0000-4000-8000-000000000000.jsonl")
+    _cc_log(computer / ".claude" / "projects" / "-q" / "abc99999-0000-4000-8000-000000000000.jsonl")
+    old = computer / ".codex-old" / "archived_sessions"
+    main_id, sub_id = "01a2b3c4-0000-7000-8000-000000000000", "01a2b3c4-1111-7000-8000-000000000000"
+    main = write(old / f"rollout-2026-01-02T00-00-00-{main_id}.jsonl",
+                 [codex_row("session_meta", {"id": main_id, "cwd": "/w"})])
+    write(old / f"rollout-2026-01-02T00-00-01-{sub_id}.jsonl",  # a subagent's thread is no session of its own
+          [codex_row("session_meta", {"id": sub_id, "cwd": "/w", "parent_thread_id": main_id})])
+    assert cli.main(["--session-id", "abcdef12"]) == 0  # as the report's first line shows it
+    assert capsys.readouterr().out.startswith("HarnessTax · Claude Code session abcdef12 ·")
+    assert logs.find_id("01a2b3c4") == [main] and logs.find_id(main_id, "codex") == [main]
+    assert cli.main(["--session-id", "abc"]) == 1
+    assert capsys.readouterr().err == "harnesstax: 2 sessions have an id that starts with abc: give more of it.\n"
+    assert cli.main(["--session-id", "abc", "--harness", "codex"]) == 1
+    assert capsys.readouterr().err == "harnesstax: no session with id abc.\n"
+
+
+def _logs(computer):
+    """A folder of logs for `harnesstax all`: one session."""
+    _cc_log(computer / "logs" / "projects" / "-w" / "s1.jsonl")
+    return str(computer / "logs")
+
+
+def test_all_with_nothing_to_read_leaves_the_dashboard_and_its_link_alone(computer, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "_link", lambda: pytest.fail("nothing to give a link to"))
+    shown = serve.page()
+    shown.parent.mkdir(parents=True)
+    shown.write_text("<p>the last dashboard</p>")
+    assert cli.main(["all", str(computer / "none")]) == 1
+    assert capsys.readouterr().err == f"harnesstax: no such folder: {computer / 'none'}\n"
+    (computer / "empty").mkdir()
+    assert cli.main(["all", str(computer / "empty")]) == 1
+    assert capsys.readouterr().out == "HarnessTax: no session with model calls found.\n"
+    assert shown.read_text() == "<p>the last dashboard</p>"
+
+
+def test_the_link_shows_only_the_dashboard_at_its_usual_place(computer, capsys, monkeypatch):
+    asked = []
+    monkeypatch.setattr(cli, "_link", lambda: asked.append(1) or serve.Link("http://localhost:4829/secret/", 40143))
+    other = computer / "other.html"
+    assert cli.main(["all", _logs(computer), "--out", str(other)]) == 0
+    out = capsys.readouterr().out.split(f"\nDashboard\n  {overview.MORE}\n")[1]
+    assert not asked and other.exists() and out == f"  File: {other}\n"
+    assert cli.main(["all", _logs(computer)]) == 0
+    out = capsys.readouterr().out.split(f"\nDashboard\n  {overview.MORE}\n")[1]
+    assert asked and out.splitlines() == [
+        "  Link: http://localhost:4829/secret/", "  The port changed: the last link used 40143.",
+        "  It stops an hour after the last visit; harnesstax all brings it back.", f"  File: {serve.page()}"]
+
+
+def test_with_remote_control_all_keeps_the_link_and_names_the_computer_it_opens_on(computer, capsys, monkeypatch):
+    # Remote Control: the person may read this on a phone, or be at their computer, where the link opens.
+    monkeypatch.setattr(cli, "_link", lambda: serve.Link("http://localhost:4829/secret/"))
+    monkeypatch.setattr(serve.socket, "gethostname", lambda: "studio")
+    monkeypatch.delenv("SSH_CONNECTION", raising=False)
+    monkeypatch.setenv("CLAUDE_CODE_BRIDGE_SESSION_ID", "session_x")
+    assert cli.main(["all", _logs(computer)]) == 0
+    assert capsys.readouterr().out.split(f"\nDashboard\n  {overview.MORE}\n")[1].splitlines() == [
+        "  These open on studio, where this session runs, not on a phone.", "  Link: http://localhost:4829/secret/",
+        "  It stops an hour after the last visit; harnesstax all brings it back.", f"  File: {serve.page()}"]
+    _cc_log(computer / ".claude" / "projects" / "-w" / "s2.jsonl")  # /ht all reads where the harnesses keep logs
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(
+        {"hook_event_name": "UserPromptExpansion", "prompt": "/ht all", "transcript_path": ""})))
+    assert cli.main(["hook"]) == 0
+    context = json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"].splitlines()
+    assert "  These open on studio, where this session runs, not on a phone." in context
+    assert "  Link: http://localhost:4829/secret/" in context
+
+
+def test_in_the_cloud_all_says_no_browser_can_reach_the_dashboard(computer, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "_link", lambda: pytest.fail("no link: no browser could reach it"))
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    assert cli.main(["all", _logs(computer)]) == 0
+    out = capsys.readouterr().out
+    assert "http" not in out and out.split(f"\nDashboard\n  {overview.MORE}\n")[1].splitlines() == [
+        "  This session runs in the cloud, where no browser can reach the dashboard.", f"  File: {serve.page()}"]
+
+
+@pytest.mark.parametrize("event, again", [("UserPromptExpansion", "/ht all"), ("UserPromptSubmit", "ht all")])
+def test_ht_all_gives_the_link_in_plain_text_with_how_to_bring_it_back(computer, capsys, monkeypatch, event, again):
+    monkeypatch.setattr(cli, "_link", lambda: serve.Link("http://localhost:4829/secret/"))
+    monkeypatch.setenv("TMUX", "/tmp/tmux-1000/default,1,0")  # a terminal that shows links: not for a hook's text
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    _cc_log(computer / ".claude" / "projects" / "-w" / "s1.jsonl")
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(
+        {"hook_event_name": event, "prompt": "/ht all" if event == "UserPromptExpansion" else "ht all",
+         "transcript_path": ""})))
+    assert cli.main(["hook"]) == 0
+    text = re.sub(r"\x1b\[[0-9;]*m", "", json.loads(capsys.readouterr().out)["reason"])
+    assert "\x1b" not in text
+    lines = text.split(f"\nDashboard\n  {overview.MORE}\n")[1].splitlines()
+    assert lines[:2] == ["  Link: http://localhost:4829/secret/",
+                         f"  It stops an hour after the last visit; {again} brings it back."]
+    assert all(len(line) <= 64 for line in lines if not line.startswith("  File: "))  # as Claude Code shows them
+
+
+@pytest.mark.parametrize("env, links", [
+    ({}, False), ({"TERM": "linux"}, False), ({"TERM_PROGRAM": "Apple_Terminal"}, False),
+    ({"VTE_VERSION": "5000"}, False),  # VTE 0.50.0 crashed on links
+    ({"TMUX": "/tmp/tmux-1000/default,1,0"}, True), ({"TERM_PROGRAM": "iTerm.app"}, True),
+    ({"TERM_PROGRAM": "vscode"}, True), ({"VTE_VERSION": "7600"}, True), ({"WT_SESSION": "x"}, True),
+])
+def test_the_link_opens_whole_only_where_the_terminal_shows_links(computer, capsys, monkeypatch, env, links):
+    for key in ("TMUX", "TERM_PROGRAM", "VTE_VERSION", "WT_SESSION", "KITTY_WINDOW_ID"):
+        monkeypatch.delenv(key, raising=False)
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setenv("NO_COLOR", "1")
+    monkeypatch.setattr(cli, "_link", lambda: serve.Link("http://localhost:4829/secret/"))
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    assert cli.main(["all", _logs(computer)]) == 0
+    link = next(line for line in capsys.readouterr().out.splitlines() if line.startswith("  Link: "))
+    url = "http://localhost:4829/secret/"
+    assert link == f"  Link: \x1b]8;;{url}\x1b\\{url}\x1b]8;;\x1b\\" if links else link == f"  Link: {url}"
+
+
+@pytest.mark.skipif(sys.platform in ("darwin", "win32", "cygwin"), reason="a browser there needs no display")
+def test_open_with_no_browser_says_where_the_link_is(computer, capsys, monkeypatch):
+    for key in ("DISPLAY", "WAYLAND_DISPLAY", "BROWSER"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(cli.webbrowser, "open", lambda url: pytest.fail("no browser can start without a display"))
+    monkeypatch.setattr(cli, "_link", lambda: serve.Link("http://localhost:4829/secret/"))
+    assert cli.main(["all", _logs(computer), "--open"]) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == ("No browser could start on this computer. Open the link above "
+                                                        "in your own browser.")
+    opened = []
+    monkeypatch.setenv("DISPLAY", ":0")
+    monkeypatch.setattr(cli.webbrowser, "open", lambda url: opened.append(url) or True)
+    assert cli.main(["all", _logs(computer), "--open"]) == 0
+    assert opened == ["http://localhost:4829/secret/"] and "No browser" not in capsys.readouterr().out
+
+
+def test_pis_extension_names_its_own_command_for_bringing_the_link_back(computer, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "_link", lambda: serve.Link("http://localhost:4829/secret/"))
+    monkeypatch.delenv("SSH_CONNECTION", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_BRIDGE_SESSION_ID", raising=False)
+    monkeypatch.setenv("HARNESSTAX_AGAIN", "/ht all")  # as integrations/pi/harnesstax.ts runs `all`
+    assert cli.main(["all", _logs(computer)]) == 0
+    assert "  It stops an hour after the last visit; /ht all brings it back." in capsys.readouterr().out.splitlines()
+
+
+# While `all` reads the logs: a coin at once on a terminal, then nothing left of it.
+
+ERASE = "\r\x1b[2K" + "\x1b[A\x1b[2K" * 2  # the line of progress, then the two lines of the coin above it
+
+
+def test_all_shows_a_coin_at_once_on_a_terminal_and_leaves_a_clean_screen(computer, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "_live", lambda stream: 80)  # stderr is a terminal 80 columns wide
+    monkeypatch.setenv("NO_COLOR", "1")
+    before = []
+    read = cli.everything
+    monkeypatch.setattr(cli, "everything", lambda *a: before.append(capsys.readouterr().err) or read(*a))
+    assert cli.main(["all", _logs(computer), "--no-link"]) == 0
+    out, err = capsys.readouterr()
+    assert before == [" ▄▀▀▀▄\n █ $ █  HarnessTax accountant is working…\n ▀▄▄▄▀"]  # before any log is read
+    assert err == "\r ▀▄▄▄▀  reading 1 of 1 session log…\x1b[K" + ERASE
+    assert out.startswith("HarnessTax · 1 session · ")
+
+
+def test_the_coin_is_silver_and_never_gold(computer, capsys, monkeypatch):
+    """Gold is the accumulated context's: the coin's rim is gray, its $ and the name bold, how far it got gray."""
+    monkeypatch.setattr(cli, "_live", lambda stream: 80)
+    monkeypatch.setattr(cli, "_theme", lambda: "dark")
+    monkeypatch.delenv("COLORTERM", raising=False)
+    assert cli.main(["all", _logs(computer), "--no-link"]) == 0
+    err = capsys.readouterr().err
+    gray = foreground(PALETTES["dark"]["muted"])
+    assert err.startswith(f" {gray}▄▀▀▀▄{END}\n {gray}█{END} {BOLD}${END} {gray}█{END}  {BOLD}HarnessTax{END} "
+                          f"accountant is working…\n {gray}▀▄▄▄▀{END}")
+    assert f"\r {gray}▀▄▄▄▀{END}  {gray}reading 1 of 1 session log…{END}\x1b[K" in err
+    assert not any(foreground(color) in err for role, color in PALETTES["dark"].items() if color and role != "muted")
+
+
+def test_a_terminal_too_narrow_for_the_coin_gets_the_line_of_progress_alone(computer, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "_live", lambda stream: 30)
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert cli.main(["all", _logs(computer), "--no-link"]) == 0
+    assert capsys.readouterr().err == "\rHarnessTax: reading 1 of 1 se\x1b[K\r\x1b[2K"  # 29 columns: no wrap
+
+
+def test_the_coin_goes_even_when_all_stops_early(computer, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "_live", lambda stream: 80)
+    monkeypatch.setenv("NO_COLOR", "1")
+
+    def stop(*args):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(cli, "everything", stop)
+    assert cli.main(["all", _logs(computer)]) == 130
+    assert capsys.readouterr().err.endswith(ERASE)
+
+
+def test_the_coin_never_shows_for_a_hook(computer, capsys, monkeypatch):
+    """A hook answers with one JSON message on stdout, which Claude Code and Codex read; and its stderr is theirs."""
+    monkeypatch.setattr(cli, "_live", lambda stream: pytest.fail("a hook has no terminal to draw on"))
+    _cc_log(computer / ".claude" / "projects" / "-w" / "s1.jsonl")
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(
+        {"hook_event_name": "UserPromptExpansion", "prompt": "/ht all", "transcript_path": ""})))
+    assert cli.main(["hook"]) == 0
+    out, err = capsys.readouterr()
+    assert err == "" and json.loads(out)["decision"] == "block"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="no pseudo-terminals")
+def test_only_a_terminal_whose_cursor_can_move_gets_the_coin(monkeypatch, tmp_path):
+    """Not a pipe or a file (Pi's extension, a hook), nor a dumb terminal: Codex gives the commands it runs one."""
+    import fcntl
+    import pty
+    import struct
+    import termios
+    assert cli._live(io.StringIO()) == 0
+    with open(tmp_path / "out.txt", "w") as file:
+        assert cli._live(file) == 0
+    main, side = pty.openpty()
+    fcntl.ioctl(side, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 100, 0, 0))
+    with os.fdopen(side, "w") as terminal:
+        monkeypatch.setenv("TERM", "xterm-256color")
+        assert cli._live(terminal) == 100
+        monkeypatch.setenv("TERM", "dumb")
+        assert cli._live(terminal) == 0
+    os.close(main)

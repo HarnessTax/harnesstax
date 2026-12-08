@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="556" height="617" viewBox="0 0 556 617" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="13.5" xml:space="preserve">
+<title>harnesstax all: the overview of a sample of the paper&#x27;s runs</title>
+<defs><clipPath id="window"><rect width="556" height="617" rx="10"/></clipPath><pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#262624"/><rect width="1.5" height="5" fill="#8f8c84"/></pattern></defs>
+<g clip-path="url(#window)"><rect width="556" height="617" fill="#1e1e2e"/><rect width="556" height="30" fill="#313244"/></g>
+<rect x="0.5" y="0.5" width="555" height="616" rx="9.5" fill="none" stroke="#313244"/>
+<circle cx="17.5" cy="15" r="5.5" fill="#f38ba8"/><circle cx="35.5" cy="15" r="5.5" fill="#f9e2af"/><circle cx="53.5" cy="15" r="5.5" fill="#a6e3a1"/>
+<g fill="#cdd6f4">
+<text x="18" y="58.33" fill="#a6adc8">$ harnesstax all</text>
+<text x="18" y="96.72"><tspan font-weight="700">HarnessTax</tspan><tspan fill="#a6adc8"> · 167 sessions · Aug 21 – Nov 12, 2026</tspan></text>
+<text x="18" y="115.92" font-weight="700">$1,523.26 at API prices · 22,220 model calls</text>
+<text x="196.2" y="154.32" text-anchor="end" fill="#a6adc8">sessions</text>
+<text x="285.3" y="154.32" text-anchor="end" fill="#a6adc8">cost</text>
+<text x="350.1" y="154.32" text-anchor="end" fill="#a6adc8">prefix</text>
+<text x="423" y="154.32" text-anchor="end" fill="#a6adc8">context</text>
+<text x="487.8" y="154.32" text-anchor="end" fill="#a6adc8">output</text>
+<text x="536.4" y="154.32" text-anchor="end" fill="#a6adc8">rest</text>
+<text x="34.2" y="173.52">Claude Code</text>
+<text x="196.2" y="173.52" text-anchor="end">44</text>
+<text x="285.3" y="173.52" text-anchor="end">$382.47</text>
+<text x="350.1" y="173.52" text-anchor="end">8%</text>
+<text x="423" y="173.52" text-anchor="end">39%</text>
+<text x="487.8" y="173.52" text-anchor="end">38%</text>
+<text x="536.4" y="173.52" text-anchor="end">15%</text>
+<text x="34.2" y="192.72">Codex</text>
+<text x="196.2" y="192.72" text-anchor="end">89</text>
+<text x="285.3" y="192.72" text-anchor="end">$466.62</text>
+<text x="350.1" y="192.72" text-anchor="end">6%</text>
+<text x="423" y="192.72" text-anchor="end">53%</text>
+<text x="487.8" y="192.72" text-anchor="end">31%</text>
+<text x="536.4" y="192.72" text-anchor="end">10%</text>
+<text x="34.2" y="211.92">Pi</text>
+<text x="196.2" y="211.92" text-anchor="end">34</text>
+<text x="285.3" y="211.92" text-anchor="end">$674.17</text>
+<text x="350.1" y="211.92" text-anchor="end">&lt;1%</text>
+<text x="423" y="211.92" text-anchor="end">84%</text>
+<text x="487.8" y="211.92" text-anchor="end">15%</text>
+<text x="536.4" y="211.92" text-anchor="end">1%</text>
+<rect x="18" y="240" width="25" height="12" fill="#2c60b5"/>
+<rect x="42" y="240" width="9" height="12" fill="#5a92e4"/>
+<rect x="50" y="240" width="325" height="12" fill="#c48100"/>
+<rect x="374" y="240" width="34" height="12" fill="url(#hatch)"/>
+<rect x="407" y="240" width="129" height="12" fill="#239c8d"/>
+<text x="18" y="269.53" font-weight="700">Where the cost goes</text>
+<text x="471.6" y="269.53" text-anchor="end" fill="#a6adc8">cost</text>
+<text x="536.4" y="269.53" text-anchor="end" fill="#a6adc8">% cost</text>
+<text x="34.2" y="288.73" font-weight="700">Prefix</text>
+<rect x="220" y="278" width="8" height="12" fill="#2c60b5"/>
+<text x="471.6" y="288.73" text-anchor="end">$63.71</text>
+<text x="536.4" y="288.73" text-anchor="end">4%</text>
+<text x="50.4" y="307.93">Tool definitions</text>
+<text x="471.6" y="307.93" text-anchor="end">$16.47</text>
+<text x="536.4" y="307.93" text-anchor="end">1%</text>
+<text x="50.4" y="327.13">System prompt</text>
+<text x="471.6" y="327.13" text-anchor="end">$21.33</text>
+<text x="536.4" y="327.13" text-anchor="end">1%</text>
+<text x="50.4" y="346.33">System prompt and tools, not split</text>
+<text x="471.6" y="346.33" text-anchor="end">$9.24</text>
+<text x="536.4" y="346.33" text-anchor="end">1%</text>
+<text x="50.4" y="365.53">Instructions</text>
+<text x="471.6" y="365.53" text-anchor="end">$16.67</text>
+<text x="536.4" y="365.53" text-anchor="end">1%</text>
+<text x="34.2" y="384.73" font-weight="700">User prompts</text>
+<rect x="220" y="374" width="4" height="12" fill="#5a92e4"/>
+<text x="471.6" y="384.73" text-anchor="end">$27.84</text>
+<text x="536.4" y="384.73" text-anchor="end">2%</text>
+<text x="34.2" y="403.93" font-weight="700">Accumulated context</text>
+<rect x="220" y="393" width="103" height="12" fill="#c48100"/>
+<text x="471.6" y="403.93" text-anchor="end">$960.75</text>
+<text x="536.4" y="403.93" text-anchor="end">63%</text>
+<text x="50.4" y="423.13">Tool outputs</text>
+<text x="471.6" y="423.13" text-anchor="end">$356.10</text>
+<text x="536.4" y="423.13" text-anchor="end">23%</text>
+<text x="50.4" y="442.33" fill="#a6adc8">Messages between agents</text>
+<text x="471.6" y="442.33" text-anchor="end" fill="#a6adc8">$0.45</text>
+<text x="536.4" y="442.33" text-anchor="end" fill="#a6adc8">&lt;1%</text>
+<text x="50.4" y="461.53">Earlier responses</text>
+<text x="471.6" y="461.53" text-anchor="end">$251.53</text>
+<text x="536.4" y="461.53" text-anchor="end">17%</text>
+<text x="50.4" y="480.73">Earlier reasoning</text>
+<text x="471.6" y="480.73" text-anchor="end">$343.03</text>
+<text x="536.4" y="480.73" text-anchor="end">23%</text>
+<text x="50.4" y="499.93">Compaction summaries</text>
+<text x="471.6" y="499.93" text-anchor="end">$9.65</text>
+<text x="536.4" y="499.93" text-anchor="end">1%</text>
+<text x="34.2" y="519.12" font-weight="700">Other</text>
+<rect x="220" y="508" width="9" height="12" fill="url(#hatch)"/>
+<text x="471.6" y="519.12" text-anchor="end">$81.28</text>
+<text x="536.4" y="519.12" text-anchor="end">5%</text>
+<text x="50.4" y="538.33">Compaction requests</text>
+<text x="471.6" y="538.33" text-anchor="end">$40.69</text>
+<text x="536.4" y="538.33" text-anchor="end">3%</text>
+<text x="50.4" y="557.53">Input not in the log</text>
+<text x="471.6" y="557.53" text-anchor="end">$40.59</text>
+<text x="536.4" y="557.53" text-anchor="end">3%</text>
+<text x="34.2" y="576.73" font-weight="700">Output (64% reasoning)</text>
+<rect x="220" y="566" width="42" height="12" fill="#239c8d"/>
+<text x="471.6" y="576.73" text-anchor="end">$389.68</text>
+<text x="536.4" y="576.73" text-anchor="end">26%</text>
+<text x="34.2" y="595.93" fill="#a6adc8">…subagents, and a link to the dashboard</text>
+</g>
+</svg>
