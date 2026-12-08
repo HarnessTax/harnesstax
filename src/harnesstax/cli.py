@@ -590,7 +590,8 @@ def _parent_tty() -> tuple[str, str] | None:
         if len(out) < 3:
             return None
         tty, parent, command = out
-        if tty not in ("?", "??", "-") and os.path.basename(command.strip()) not in SHELLS:
+        # (a login shell's name starts with "-": -zsh)
+        if tty not in ("?", "??", "-") and os.path.basename(command.strip()).lstrip("-") not in SHELLS:
             return tty, pid
         pid = parent
     return None

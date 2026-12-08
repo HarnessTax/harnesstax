@@ -543,3 +543,11 @@ def test_a_login_shell_in_the_foreground_counts_as_a_shell(monkeypatch):
     monkeypatch.setattr(cli, "_run", lambda *command: "Ss+ -zsh\nS+ /bin/bash\n")
     assert cli._shell_has_terminal("ttys003")
     assert not cli._shell_has_terminal(None)
+
+
+def test_the_agents_terminal_is_found_above_a_login_shell_that_runs_the_hook(monkeypatch):
+    # ps names a login shell -zsh: it runs the hook and exits with it, so the agent is the process above it
+    processes = {"500": "ttys003   400 -zsh", "400": "ttys003   300 claude", "300": "ttys003     1 -zsh"}
+    monkeypatch.setattr(cli.os, "getppid", lambda: 500)
+    monkeypatch.setattr(cli, "_run", lambda *command: processes.get(command[-1], ""))
+    assert cli._parent_tty() == ("ttys003", "400")
