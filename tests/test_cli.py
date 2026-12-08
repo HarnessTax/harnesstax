@@ -341,7 +341,7 @@ def test_the_link_shows_only_the_dashboard_at_its_usual_place(computer, capsys, 
     out = capsys.readouterr().out.split(f"\nDashboard\n  {overview.MORE}\n")[1]
     assert asked and out.splitlines() == [
         "  Link: http://localhost:4829/secret/", "  The port changed: the last link used 40143.",
-        "  It stops an hour after the last visit; harnesstax all brings it back.", f"  File: {serve.page()}"]
+        "  It stops an hour after the last visit; the same command brings it back.", f"  File: {serve.page()}"]
 
 
 def test_with_remote_control_all_keeps_the_link_and_names_the_computer_it_opens_on(computer, capsys, monkeypatch):
@@ -353,7 +353,7 @@ def test_with_remote_control_all_keeps_the_link_and_names_the_computer_it_opens_
     assert cli.main(["all", _logs(computer)]) == 0
     assert capsys.readouterr().out.split(f"\nDashboard\n  {overview.MORE}\n")[1].splitlines() == [
         "  These open on studio, where this session runs, not on a phone.", "  Link: http://localhost:4829/secret/",
-        "  It stops an hour after the last visit; harnesstax all brings it back.", f"  File: {serve.page()}"]
+        "  It stops an hour after the last visit; the same command brings it back.", f"  File: {serve.page()}"]
     _cc_log(computer / ".claude" / "projects" / "-w" / "s2.jsonl")  # /ht all reads where the harnesses keep logs
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(
         {"hook_event_name": "UserPromptExpansion", "prompt": "/ht all", "transcript_path": ""})))
@@ -514,3 +514,32 @@ def test_only_a_terminal_whose_cursor_can_move_gets_the_coin(monkeypatch, tmp_pa
         monkeypatch.setenv("TERM", "dumb")
         assert cli._live(terminal) == 0
     os.close(main)
+
+
+# The report printed after the agent exits: only once a shell has the terminal again.
+
+def test_the_report_after_exit_waits_for_a_shell_to_have_the_terminal(monkeypatch, capsys):
+    monkeypatch.setattr(cli.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(cli, "_stdout_tty", lambda: "pts/7")
+    front = iter(["Ss bash\nSl+ claude\n", "Ss+ bash\n"])  # the agent still has the terminal, then the shell
+    monkeypatch.setattr(cli, "_run", lambda *command: next(front))
+    cli._to_terminal("REPORT")
+    assert capsys.readouterr().out == "\nREPORT\n"
+
+
+def test_no_report_after_exit_while_the_agent_keeps_the_terminal(monkeypatch, capsys):
+    # Codex 0.173 and later keep the session in a background server that outlives its window, and a hook can end
+    # the session while the window still draws its screen: a report printed then would scramble it.
+    monkeypatch.setattr(cli.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(cli, "_stdout_tty", lambda: "pts/7")
+    monkeypatch.setattr(cli, "_run", lambda *command: "Ss bash\nSl+ codex\n")
+    monkeypatch.setattr(cli.os, "kill", lambda pid, signal: None)  # the process waited for is still running
+    cli._to_terminal("REPORT", after=4242)
+    cli._to_terminal("REPORT")
+    assert capsys.readouterr().out == ""
+
+
+def test_a_login_shell_in_the_foreground_counts_as_a_shell(monkeypatch):
+    monkeypatch.setattr(cli, "_run", lambda *command: "Ss+ -zsh\nS+ /bin/bash\n")
+    assert cli._shell_has_terminal("ttys003")
+    assert not cli._shell_has_terminal(None)

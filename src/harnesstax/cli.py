@@ -52,7 +52,8 @@ REFRESH_EVERY = 30.0
 REFRESH_FACTOR = 10
 LOCK_EXPIRES = 300
 PARENTS = 4  # how far up the process tree to look for the terminal the agent runs in
-SHELLS = {"sh", "dash", "bash", "zsh", "fish", "ksh"}  # a shell that runs a hook command exits with it
+# A shell that runs a hook command exits with it; a shell in a terminal's foreground means the agent has exited.
+SHELLS = {"sh", "dash", "bash", "zsh", "fish", "ksh", "tcsh", "csh", "nu"}
 
 # What `harnesstax all` shows on a terminal at once, while it finds and reads the logs, which takes a few seconds even
 # when nothing is new: a coin, and beside it how far the reading has got.
@@ -263,7 +264,7 @@ def _all(argv: list[str]) -> int:
         return 1
     url = link and link.url
     # What brings a stopped link back: Pi's extension runs this command for /ht all, and says so in HARNESSTAX_AGAIN.
-    again = os.environ.get("HARNESSTAX_AGAIN") or "harnesstax all"
+    again = os.environ.get("HARNESSTAX_AGAIN") or "the same command"  # it may have been uvx harnesstax all
     lines = serve.describe(path, url, link and link.was, again, remote)
     if url and sys.stdout.isatty() and _hyperlinks():
         lines = [line.replace(url, _hyperlink(url)) if line.startswith("Link: ") else line for line in lines]
@@ -641,7 +642,10 @@ def _theme(claude_code_report: bool = True) -> str | None:
 
 
 def _to_terminal(text: str, after: int | None = None) -> None:
-    """Print the report once the agent (process `after`) has exited, so that closing its screen does not wipe it."""
+    """Print the report in the agent's terminal once the agent (process `after`) has exited and a shell has the
+    terminal back. Printed while the agent still draws its screen, the report would scramble it: Codex 0.173 and
+    later keep the session in a background server that outlives its window. Then nothing prints, and the saved
+    report stays for `harnesstax last`."""
     for _ in range(300 if after else 0):  # every 0.1 second, for up to 30 seconds
         try:
             os.kill(after, 0)
@@ -650,8 +654,34 @@ def _to_terminal(text: str, after: int | None = None) -> None:
         except OSError:
             pass
         time.sleep(0.1)
+    else:
+        if after:
+            return  # still running
+    for _ in range(50):  # the shell takes the terminal back a moment after the agent exits
+        if _shell_has_terminal(_stdout_tty()):
+            break
+        time.sleep(0.1)
+    else:
+        return
     try:
         sys.stdout.write("\n" + text + "\n")
         sys.stdout.flush()
     except OSError:
         pass
+
+
+def _stdout_tty() -> str | None:
+    """The terminal this process prints to, as ps names it (pts/3, ttys003), or None."""
+    try:
+        return os.ttyname(sys.stdout.fileno()).removeprefix("/dev/")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def _shell_has_terminal(tty: str | None) -> bool:
+    """Whether the processes in the foreground of terminal `tty` are all shells, as when an agent has exited."""
+    if not tty:
+        return False
+    rows = [line.split(None, 1) for line in _run("ps", "-t", tty, "-o", "stat=,comm=").splitlines()]
+    front = [os.path.basename(row[1].strip()).lstrip("-") for row in rows if len(row) == 2 and "+" in row[0]]
+    return bool(front) and all(command in SHELLS for command in front)

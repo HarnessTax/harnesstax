@@ -47,7 +47,7 @@ Each plug-in runs its own copy of HarnessTax with the `python3` on your host, ve
 writes the dashboard; the first time, it can take a minute. Claude Code and Codex show a one-line summary after each
 compaction, for example
 `HarnessTax so far: $4.12 · prefix 38% · context 49% · output 13% · 18/23 tools unused (/ht for the full report)`,
-and Pi keeps one in its footer. When you quit, the full report prints in your terminal.
+and Pi keeps one in its footer. When you quit Claude Code or Pi, the full report prints in your terminal.
 
 ### Claude Code
 
@@ -67,6 +67,8 @@ and Pi keeps one in its footer. When you quit, the full report prints in your te
 - `$ht` (press Enter to pick "ht (harnesstax)" from Codex's skill list) asks Codex to run the report instead. That
   costs model calls like any request, and the answer shows wherever you follow the session, such as the ChatGPT app.
 - `$ht all` asks to run outside Codex's sandbox, which cannot write HarnessTax's files: approve it, or type `ht all`.
+- Codex 0.173 and later keep a session in a background server after you quit, so the report does not print when
+  you quit. Type `ht` before you quit.
 
 ### Pi
 
@@ -116,9 +118,12 @@ command, whichever is there, and says how many it could not read. More agents ar
 ### Does `/ht` cost tokens?
 
 Not in your terminal: there the plug-in answers `/ht` (`ht` in Codex) on your host, before the prompt reaches
-the model. Three ways of asking go through the model and cost what any turn costs: `/ht` while Claude Code's Remote
-Control is on (so that your phone can show the answer), `$ht` in Codex, and asking in your own words, such as "what did
-this session cost?".
+the model. These ways of asking go through the model and cost what any turn costs:
+
+- `/ht` while Claude Code's Remote Control is on, or in Claude Code on the web. Only Claude's replies reach you there,
+  so Claude shows the report in its reply.
+- `$ht` in Codex.
+- Asking in your own words, such as "what did this session cost?".
 
 ### I pay for a subscription. What do the dollar amounts mean?
 
