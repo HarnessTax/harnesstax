@@ -35,11 +35,8 @@ The command prints an overview and opens a dashboard in your browser.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/terminal-ht-dark.svg"><img alt="The report that /ht prints in Claude Code, with the cost of the session and where it goes" src="docs/images/terminal-ht-light.svg"></picture>
 
-`/ht all` (`ht all` in Codex) shows the overview of every session and writes the dashboard. When you quit, the
-session's report prints in your terminal.
-
-While Remote Control is on, `/ht` in Claude Code costs one model call. The report then comes as Claude's reply, so
-that your phone can show it.
+`/ht all` (`ht all` in Codex) shows the overview of every session and writes the dashboard. When you quit Claude
+Code or Pi, the session's report prints in your terminal.
 
 ## What it counts
 
