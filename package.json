@@ -1,6 +1,6 @@
 {
   "name": "harnesstax",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "See where Pi spends your tokens, in the session you are in and in every session on your host.",
   "license": "Apache-2.0",
   "repository": {"type": "git", "url": "git+https://github.com/HarnessTax/harnesstax.git"},

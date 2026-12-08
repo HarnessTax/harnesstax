@@ -13,4 +13,4 @@ How a report is made, module by module:
   cli.py        the commands, and the hooks the plug-ins run
 """
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
