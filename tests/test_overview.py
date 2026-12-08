@@ -5,7 +5,10 @@ import json
 import os
 import re
 import shutil
+import subprocess
+import sys
 import time
+from pathlib import Path
 
 import pytest
 from make_logs import cc_assistant, cc_usage, cc_user, codex_row, codex_text, pi_message, pi_usage, write
@@ -15,6 +18,8 @@ from harnesstax import cli, logs, overview, prices, serve
 from harnesstax.dashboard import page
 from harnesstax.formatting import BOLD, END, PALETTES, dollars, foreground
 from harnesstax.session import group
+
+LAUNCHER = Path(__file__).resolve().parent.parent / "integrations" / "run_harnesstax.py"  # what the plug-ins run
 
 
 def sessions(folder):
@@ -91,6 +96,23 @@ def test_reports_are_read_again_only_when_their_log_changes(tmp_path, monkeypatc
     monkeypatch.setattr(overview, "ProcessPoolExecutor", lambda **_: calls.append(1))  # would fail if used
     again, _ = overview.collect(found)
     assert calls == [] and json.dumps(again, sort_keys=True) == json.dumps(first, sort_keys=True)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="no fork server")
+@pytest.mark.parametrize("method", ["spawn", "forkserver"])  # macOS's way to start a process; Linux's from 3.14
+def test_the_launcher_runs_all_where_the_processes_that_read_logs_start_as_new_pythons(tmp_path, method):
+    """Each process that reads logs runs the plug-ins' launcher again, for its path: not the command too, which
+    failed in each of them and left one process to read every log."""
+    sessions(tmp_path / "logs")
+    (tmp_path / "site").mkdir()
+    (tmp_path / "site" / "sitecustomize.py").write_text(
+        f"import multiprocessing\nmultiprocessing.set_start_method({method!r}, force=True)\n")
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "HARNESSTAX_HOME": str(tmp_path / "home"),
+           "PYTHONPATH": str(tmp_path / "site"), "PYTHONUTF8": "1"}
+    out = subprocess.run([sys.executable, str(LAUNCHER), "all", str(tmp_path / "logs"), "--no-link"], env=env,
+                         capture_output=True, encoding="utf-8", timeout=120)
+    assert (out.returncode, out.stderr) == (0, "")
+    assert out.stdout.startswith("HarnessTax · 3 sessions · ")
 
 
 def test_ht_all_is_a_command():

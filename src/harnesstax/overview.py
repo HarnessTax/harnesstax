@@ -96,7 +96,8 @@ def _reports(jobs: list[tuple[str, Path]]):
     or one dies (out of memory, say), the rest are read in this process."""
     done = 0
     try:
-        with ProcessPoolExecutor(max_workers=min(WORKERS, os.cpu_count() or 1)) as pool:
+        with ProcessPoolExecutor(max_workers=min(WORKERS, os.cpu_count() or 1), initializer=_same_environment,
+                                 initargs=(dict(os.environ),)) as pool:
             for r in pool.map(_report, jobs):
                 done += 1
                 yield r
@@ -104,6 +105,16 @@ def _reports(jobs: list[tuple[str, Path]]):
         pass
     for job in jobs[done:]:
         yield _report(job)
+
+
+def _same_environment(environ: dict[str, str]) -> None:
+    """Start a process that reads logs in this process's environment, which says where prices.json is and the time
+    zone. One started from a fork server (Linux, from Python 3.14) would otherwise have the server's, as it was when
+    the server started."""
+    os.environ.clear()
+    os.environ.update(environ)
+    if hasattr(time, "tzset"):  # (Windows has none)
+        time.tzset()
 
 
 def _report(job: tuple[str, Path]) -> dict | None:
