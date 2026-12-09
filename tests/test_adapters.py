@@ -336,3 +336,22 @@ def test_claude_code_cache_writes_count_when_the_breakdown_is_zeros(tmp_path):
     first, second = claude_code.load(write(tmp_path / "s.jsonl", rows)).calls
     assert (first.usage.cache_write, first.usage.cache_write_long) == (1000, 0)
     assert (second.usage.cache_write, second.usage.cache_write_long) == (300, 700)
+
+
+def test_claude_code_reads_subagents_nested_under_workflows(tmp_path):
+    """Workflow fan-outs write subagents/workflows/<wf>/agent-*.jsonl; their calls belong to the session."""
+    path = write(tmp_path / "s1.jsonl", [
+        cc_user("u-01", None, "scan the repo"),
+        cc_assistant("x-02", "u-01", "r1", {"type": "text", "text": "starting"}, cc_usage(fresh=100)),
+    ])
+    nested = tmp_path / "s1" / "subagents" / "workflows" / "wf_1-a4a"
+    write(nested / "agent-w1.jsonl", [
+        cc_user("v-01", None, "scan one file"),
+        cc_assistant("y-02", "v-01", "q1", {"type": "text", "text": "clean"}, cc_usage(fresh=300)),
+    ])
+    (nested / "agent-w1.meta.json").write_text(json.dumps({"agentType": "workflow-scan"}))
+
+    s = claude_code.load(path)
+    assert [c.agent for c in s.calls] == ["main", "w1"]
+    report = analyze(s, split(s))
+    assert report["subagents"]["by_type"]["workflow-scan"]["calls"] == 1
