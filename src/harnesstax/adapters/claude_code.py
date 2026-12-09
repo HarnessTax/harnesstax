@@ -69,7 +69,7 @@ def load(path: str | Path) -> Session:
     rows = read_jsonl(path)
     session.cwd = next((r["cwd"] for r in rows if r.get("cwd")), "")
     _load_agent(rows, "main", "main", session, prefixes)
-    for f in sorted((path.parent / path.stem / "subagents").glob("agent-*.jsonl")):
+    for f in sorted((path.parent / path.stem / "subagents").rglob("agent-*.jsonl")):
         agent_id = f.name[len("agent-") : -len(".jsonl")]
         meta = read_json(f.with_name(f"agent-{agent_id}.meta.json"))
         parent = meta.get("parentAgentId") or "main"
