@@ -9,12 +9,12 @@ import re
 from pathlib import Path
 from types import ModuleType
 
-from .adapters import claude_code, codex, open_log, pi
+from .adapters import claude_code, codex, mca, open_log, pi
 from .analysis import analyze
 from .split import split
 
-HARNESSES = {"claude-code": claude_code, "codex": codex, "pi": pi}  # the name `--harness` takes, and the adapter
-TITLES = {"claude-code": "Claude Code", "codex": "Codex", "pi": "Pi"}  # each harness's name in a sentence
+HARNESSES = {"claude-code": claude_code, "codex": codex, "pi": pi, "mca": mca}  # the name `--harness` takes, and the adapter
+TITLES = {"claude-code": "Claude Code", "codex": "Codex", "pi": "Pi", "mca": "MCA"}  # each harness's name in a sentence
 MARKED = 20  # how many of a log's first lines `written_by` looks through for the marks of a harness
 
 
@@ -31,13 +31,13 @@ def detect(path: Path) -> ModuleType:
         return codex
     with open_log(path) as f:
         head = [f.readline() for _ in range(5)]
-    for line in head:  # Pi's log opens with a header entry of type "session"
+    for line in head:  # MCA and Pi logs both open with a header entry of type "session"
         try:
             row = json.loads(line)
         except ValueError:
             continue
         if isinstance(row, dict) and row.get("type") == "session":
-            return pi
+            return mca if mca.is_mca_header(row) else pi
     return claude_code
 
 
@@ -51,6 +51,8 @@ def read_with(harness: str, path: Path) -> list[Path]:
     if harness == "pi":
         shapes = pi.shapes_file(path.stem.split("_", 1)[-1])
         return [shapes] if shapes.exists() else []
+    if harness == "mca":
+        return mca.subagent_logs(path)
     return []
 
 
@@ -70,7 +72,7 @@ def written_by(path: Path) -> str | None:
             if kind == "session_meta":
                 return "codex"
             if kind == "session":
-                return "pi"
+                return "mca" if mca.is_mca_header(row) else "pi"
             if "sessionId" in row or "parentUuid" in row or kind in ("summary", "file-history-snapshot"):
                 return "claude-code"
     return None
@@ -97,6 +99,10 @@ def latest(harness: str | None = None) -> Path | None:
         newest_pi = pi.find(cwd)  # Pi's find already looks where `all` does
         if newest_pi:
             found.append(newest_pi)
+    if harness in (None, "mca"):
+        newest_mca = mca.find(cwd)
+        if newest_mca:
+            found.append(newest_mca)
     return max(found, key=_mtime, default=None)
 
 
@@ -107,7 +113,7 @@ def find_id(session_id: str, harness: str | None = None) -> list[Path]:
     wanted = session_id.lower()
     found: dict[tuple[str, str], Path] = {}
     for harness_name, files in (("claude-code", claude_code.sessions), ("codex", _codex_rollouts),
-                                ("pi", pi.sessions)):
+                                ("pi", pi.sessions), ("mca", mca.sessions)):
         if harness not in (None, harness_name):
             continue
         for f in files():
@@ -160,11 +166,15 @@ def everywhere(folders: list[Path] | None = None) -> list[tuple[str, Path]]:
         else:  # every log below the folder: .jsonl files, and Codex's compressed rollouts too
             files = sorted(folder.rglob("*.jsonl")) + sorted(codex.rollouts(folder))
         for f in files:
+            if ".trash" in f.parts or f.name == "index.jsonl":
+                continue
             try:
                 adapter = detect(f)
             except OSError:  # a broken link, say: overview.collect reports it as a log it could not read
                 adapter = claude_code
-            if (adapter is claude_code and "subagents" in f.parts) or (adapter is codex and codex.is_subagent(f)):
+            if ((adapter is claude_code and "subagents" in f.parts)
+                    or (adapter is codex and codex.is_subagent(f))
+                    or (adapter is mca and mca.is_subagent(f))):
                 continue
             found.setdefault(f.resolve(), (name(adapter), f))
     return list(found.values())

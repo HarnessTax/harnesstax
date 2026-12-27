@@ -76,6 +76,46 @@ def normalize(model: str) -> str:
 def price(model: str, prompt_tokens: int = 0) -> Price | None:
     """The price of a call to `model` with `prompt_tokens` of input, or None if the model is not in the table."""
     entry = table().get(model) or table().get(normalize(model))
+    return _to_price(entry, prompt_tokens)
+
+
+def user_price(model: str, prompt_tokens: int = 0) -> Price | None:
+    """The price of `model` from the user's own ~/.harnesstax/prices.json only, or None when not overridden there."""
+    user = home() / "prices.json"
+    if not user.exists():
+        return None
+    try:
+        mtime = user.stat().st_mtime_ns
+    except OSError:
+        return None
+    overrides = _user_table(str(user), mtime)
+    entry = overrides.get(model) or overrides.get(normalize(model))
+    return _to_price(entry, prompt_tokens)
+
+
+@cache
+def _user_table(path: str, _mtime_ns: int) -> dict[str, dict]:
+    """Parsed model overrides from `path`, merged with bundled defaults for partial entries."""
+    try:
+        data = json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return {}
+    extra = data.get("models") if isinstance(data, dict) else None
+    if not isinstance(extra, dict):
+        return {}
+    bundled = json.loads((Path(__file__).parent / "prices.json").read_text())["models"]
+    out: dict[str, dict] = {}
+    for model, entry in extra.items():
+        if not isinstance(entry, dict):
+            continue
+        merged = {**bundled.get(model, {}), **entry}
+        if all(isinstance(merged.get(f), (int, float)) for f in FIELDS):
+            out[model] = merged
+    return out
+
+
+def _to_price(entry: dict | None, prompt_tokens: int) -> Price | None:
+    """Turn a price-table dict into a `Price`, applying any long-context tier."""
     if entry is None:
         return None
     long = entry.get("long")  # the prices of a request whose input is above long["above"] tokens

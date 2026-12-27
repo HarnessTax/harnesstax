@@ -33,6 +33,7 @@ COST_KEYS = ("definition_cost", "calls_cost", "outputs_cost", "cost")  # a tool'
 OUTPUT_LABEL, REPEAT_LABEL = 30, 60
 ROLES = {"auxiliary": "compaction"}  # a role as "Calls by role" names it: each auxiliary request is a compaction's
 UUID7 = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}")
+MCA_ID = re.compile(r"ses_[0-9a-f]{12}[0-9A-Za-z]{14}")
 
 
 def render(r: dict, theme: str | None = None, body: bool = False) -> str:
@@ -115,10 +116,12 @@ def summary(r: dict) -> str:
 
 
 def short_id(session: str) -> str:
-    """The start of a session's id that tells it from the others, as `--session-id` takes it: 8 characters, or 18
-    of an id that starts with the time (UUIDv7: Codex's and Pi's). Its first 8 are the same for the sessions of a
-    minute, its first 13 for sessions started in the same millisecond (a script that starts several); the next
+    """The start of a session's id that tells it from the others, as `--session-id` takes it: 8 characters, 18
+    of an id that starts with the time (UUIDv7: Codex's and Pi's), or 20 of an MCA id (`ses_` + 12 hex countdown
+    digits + 4 random chars). Its first 8 are the same for the sessions of a minute (or weeks for MCA); the next
     characters are random."""
+    if MCA_ID.fullmatch(session):
+        return session[:20]
     return session[:18] if UUID7.fullmatch(session.lower()) else session[:8]
 
 
